@@ -25,7 +25,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define VERSION "0.1"
+#define VERSION "0.2"
 #define EXPECT_TIMESTAMP 0x5566c3d1u
 
 #define RVA_BLEND 0x9125a0u       // idPlayerView: blend toward a mode entry (this, entry)
@@ -63,7 +63,7 @@ static CRITICAL_SECTION g_cs;
 static int g_loglevel = 1;
 static LONG g_lines;
 static ULONGLONG g_t0;
-static float g_fov = 78.0f, g_aim_fov = 68.0f, g_aim_distance = 20.0f;
+static float g_fov = 78.0f, g_aim_fov = 68.0f, g_aim_distance = 25.0f;
 static entry_fn o_blend, o_set;
 
 // Modes already logged (level 1 logs each mode the first time it is used).
@@ -124,7 +124,21 @@ static void log_mode(const char *name, const char *kind, float fov0, float fov1,
         log_line(1, "mode %s (%s): fov %.1f -> %.1f", name, kind, fov0, fov1);
 }
 
-// Copy a mode entry and change its field of view and, for an aim, its distance.
+// A mode's field of view moved by k in proportion, but no wider than cap, or than the game's own angle where the game
+// already sets the mode wider than cap. The cap only stops a mode widening; it never narrows one below k.
+static float scaled(float fov, float k, float cap) {
+    float n = fov * k;
+    if (n > cap) {
+        float hold = cap > fov ? cap : fov;
+        if (n > hold) n = hold;
+    }
+    return n > MAX_FOV ? MAX_FOV : n;
+}
+
+// Copy a mode entry and change its field of view and, for an aim, its distance. Every mode moves in proportion with
+// its anchor: the standard view for views, the gun aim for aims. None ends up wider than the standard view (or the
+// gun aim, if that is set wider) unless the game already sets it wider: at the defaults sneaking (75 unmodded) and
+// stairs (70) come to 78 with walking, ladders keep 80, and a melee or launcher aim of 60 stops at 78, not 85.
 static void adjust(const uint8_t *in, uint8_t *out) {
     char name[48];
     float fov, dist;
@@ -139,13 +153,9 @@ static void adjust(const uint8_t *in, uint8_t *out) {
     } else if (strstr(name, "aim") && fov < STANDARD_FOV) {
         kind = "aim";
         if (g_aim_fov > 0) {
-            // No aim ends up wider than the standard view (or the gun aim, if that is set wider), nor narrower than
-            // the game has it: a melee or launcher aim of 60 would otherwise reach 85 at the defaults.
             float cap = g_fov > 0 ? g_fov : STANDARD_FOV;
             if (g_aim_fov > cap) cap = g_aim_fov;
-            nfov = fov * g_aim_fov / AIM_FOV;
-            if (nfov > cap) nfov = cap > fov ? cap : fov;
-            if (nfov > MAX_FOV) nfov = MAX_FOV;
+            nfov = scaled(fov, g_aim_fov / AIM_FOV, cap);
         }
         if (g_aim_distance != 0) {
             ndist = dist + g_aim_distance;
@@ -153,10 +163,7 @@ static void adjust(const uint8_t *in, uint8_t *out) {
         }
     } else {
         kind = "view";
-        if (g_fov > 0) {
-            nfov = fov * g_fov / STANDARD_FOV;
-            if (nfov > MAX_FOV) nfov = MAX_FOV;
-        }
+        if (g_fov > 0) nfov = scaled(fov, g_fov / STANDARD_FOV, g_fov);
     }
     memcpy(out + ENTRY_FOV, &nfov, 4);
     memcpy(out + ENTRY_DISTANCE, &ndist, 4);

@@ -65,17 +65,31 @@ int main(int argc, char **argv) {
     InitializeCriticalSection(&g_cs);
     g_t0 = GetTickCount64();
 
-    // The mode rules, at the defaults (fov 78, aim_fov 68, aim_distance 20).
+    // The mode rules, at the defaults (fov 78, aim_fov 68, aim_distance 25).
     mode("idle", 65, 95, 78, 95);
     mode("sprint_forward", 65, 120, 78, 120);
-    mode("sneak_idle", 75, 90, 90, 90);
-    mode("shotgun_aim", 48, 10, 68, 30);
-    mode("Lying_Fire_Aim", 40, 175, 56.667f, 195);
-    mode("melee_aim", 60, 45, 78, 65);       // capped at the standard view
-    mode("rocketlauncher_aim", 60, 39, 78, 59);
+    mode("downstair", 60, 84, 72, 84);       // narrower than the standard view: in proportion
+    mode("sneak_idle", 75, 90, 78, 90);      // wider: stops at the standard view
+    mode("upstair", 70, 80, 78, 80);
+    mode("ladder", 80, 65, 80, 65);          // the game already sets it wider than 78: its own angle
+    mode("getup", 85, 80, 85, 80);
+    mode("shotgun_aim", 48, 10, 68, 35);
+    mode("Lying_Fire_Aim", 40, 175, 56.667f, 200);
+    mode("melee_aim", 60, 45, 78, 70);       // capped at the standard view
+    mode("rocketlauncher_aim", 60, 39, 78, 64);
     mode("throwable_aim", 65, 70, 78, 70);   // not narrower than the standard view: a view
+    mode("sneaking_throwable_aim", 75, 100, 78, 100);
     mode("rifle_aim0", 20, 50, 20, 50);      // scope
     mode("rifle_aim1", 7, 50, 7, 50);
+    g_fov = 90;
+    mode("sneak_idle", 75, 90, 90, 90);
+    mode("getup", 85, 80, 90, 80);
+    g_fov = 70;
+    mode("sneak_idle", 75, 90, 75, 90);      // the standard view set below the game's angle: the game's angle
+    g_fov = 60;
+    mode("idle", 65, 95, 60, 95);
+    mode("sneak_idle", 75, 90, 69.231f, 90); // a narrower standard view narrows it in proportion
+    g_fov = 78;
     g_fov = 0, g_aim_fov = 0, g_aim_distance = 0;
     mode("idle", 65, 95, 65, 95);
     mode("shotgun_aim", 48, 10, 48, 10);
@@ -88,8 +102,8 @@ int main(int argc, char **argv) {
     g_fov = 50, g_aim_fov = 68;
     mode("melee_aim", 60, 45, 68, 65);
     g_fov = 40, g_aim_fov = 40;
-    mode("melee_aim", 60, 45, 60, 65);       // never narrower than the game has it
-    g_fov = 78, g_aim_fov = 68, g_aim_distance = 20;
+    mode("melee_aim", 60, 45, 50, 65);       // a narrower gun aim narrows it in proportion; the cap never does
+    g_fov = 78, g_aim_fov = 68, g_aim_distance = 25;
     mode("scope_test", 0.5f, -3, 0.5f, -3);  // a scope's values pass through untouched
 
     // The hook hands the game's function a changed copy, never the caller's entry.
@@ -100,7 +114,7 @@ int main(int argc, char **argv) {
         o_blend = record;
         h_blend((void *)0x1234, in);
         check(g_seen_view == (void *)0x1234 && close_to(f_at(g_seen_entry, ENTRY_FOV), 68) &&
-                  close_to(f_at(g_seen_entry, ENTRY_DISTANCE), 30) && !memcmp(in, before, ENTRY_SIZE),
+                  close_to(f_at(g_seen_entry, ENTRY_DISTANCE), 35) && !memcmp(in, before, ENTRY_SIZE),
               "blend hook passes the view and a changed copy");
         o_set = record;
         h_set((void *)0x5678, in);

@@ -1,6 +1,6 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.1 has one: the camera's field of view, with its own
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.2 has one: the camera's field of view, with its own
 setting while aiming.
 
 With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming a gun with the camera
@@ -13,12 +13,15 @@ pulled in to 10 units from the character, so the character's head and body can l
 
 | Setting        | Default | Unmodded | What it sets                                                                 |
 |----------------|---------|----------|------------------------------------------------------------------------------|
-| `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim is widened by the same proportion |
-| `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera by the same proportion, up to the standard view |
-| `aim_distance` | 20      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
+| `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim moves with it in proportion, up to this view |
+| `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera move with it in proportion, up to the standard view |
+| `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up and each camera mode the first time it's used |
 
-Scopes (modes under 25 degrees) are left alone. 0 leaves a setting as the game has it.
+A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
+wider: at the defaults sneaking (75 unmodded) and climbing stairs (70) come to 78 with walking, and ladders keep 80.
+The throwable aim, which the game keeps at the standard view, follows it. Scopes (modes under 25 degrees) are left
+alone. 0 leaves a setting as the game has it.
 
 ## Install
 
@@ -66,8 +69,11 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
 - 2026-11-28, in game (Steam build 2708258, Proton 11.0, 3840x2160): the standard view measured 65 degrees
   horizontally (39.6 vertically) and the handgun's aim 48 (28.2), with the aim camera at distance 10. The defaults
   came from trying values in the running game: 78 degrees standard, 68 aiming, aim distance 30.
-- 2026-11-29, outside the game, under Wine proton-11.0-3: `patch_test` passed all 30 checks, including the code
+- 2026-11-29, 0.1 in game, with the default ini: it loaded and redirected both calls. With no input after loading a
+  save, the standard view measured 78 degrees; the handgun's aim 68, with the camera at distance 30 and the game's own
+  350 ms blend; the throwable aim, running and sprinting 78. Cutscenes and scripted cameras blended from these
+  smoothly. Sneaking measured 90 (75 unmodded), too wide in play.
+- 2026-11-29, 0.2 outside the game, under Wine proton-11.0-3: `patch_test` passed all 40 checks, including the code
   checks against the game's code; `load_test` passed.
-- 2026-11-29, in game, the DLL with the default ini: it loaded and redirected both calls. With no input after loading
-  a save, the standard view measured 78 degrees; the handgun's aim 68, with the camera at distance 30 and the game's
-  own 350 ms blend; the throwable aim, running and sprinting 78. Sneaking measured 90 (75 unmodded), too wide in play.
+- 2026-11-29, 0.2 in game, with the default ini: its log showed the standard view and running at 65 -> 78 degrees,
+  each sneaking mode at 75 -> 78, and the handgun's aim at 48 -> 68 with the camera at distance 10 -> 35.
