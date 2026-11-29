@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     DWORD got = 0;
     if (f != INVALID_HANDLE_VALUE) ReadFile(f, log, sizeof log - 1, &got, NULL), CloseHandle(f);
     printf("log:\n%s", log);
-    int ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 log=1") && strstr(log, "not the supported game version");
+    int ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 hud raise=62.0 fullscreen_scope=1 log=1") && strstr(log, "not the supported game version");
     printf("%s  log shows the ini's values and refuses a foreign executable\n", ok ? "ok  " : "FAIL");
     fail |= !ok;
     return fail;

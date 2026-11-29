@@ -55,6 +55,121 @@ static void mode(const char *name, float fov, float dist, float want_fov, float 
           what);
 }
 
+// HUD: a stand-in for Calc that places like the game's for a top-left element (in * scale), and a way to call a
+// stub as the game does: Calc's four arguments in rcx, rdx, r8 and r9, and the element in rbx, rsi, rdi and r14.
+static void *g_calc_seen;
+static void fake_calc(void *calc, uint32_t flags, const float *in, float *out) {
+    (void)flags;
+    g_calc_seen = calc;
+    float s = ((float *)calc)[2];
+    out[0] = in[0] * s, out[1] = in[1] * s, out[2] = s, out[3] = s;
+}
+void call_stub(void *stub, void *element, void *calc, uint32_t flags, const float *in, float *out, void *frame);
+__asm__(".text\n.globl call_stub\n.def call_stub; .scl 2; .type 32; .endef\n.seh_proc call_stub\ncall_stub:\n"
+        "  pushq %rbp\n  .seh_pushreg %rbp\n  pushq %rbx\n  .seh_pushreg %rbx\n  pushq %rsi\n  .seh_pushreg %rsi\n"
+        "  pushq %rdi\n  .seh_pushreg %rdi\n  pushq %r14\n  .seh_pushreg %r14\n  subq $0x20, %rsp\n"
+        "  .seh_stackalloc 0x20\n  .seh_endprologue\n"
+        "  movq %rcx, %rax\n  movq %rdx, %rbx\n  movq %rdx, %rsi\n  movq %rdx, %rdi\n  movq %rdx, %r14\n"
+        "  movq %r8, %rcx\n  movl %r9d, %edx\n  movq 0x70(%rsp), %r8\n  movq 0x78(%rsp), %r9\n  movq 0x80(%rsp), %rbp\n"
+        "  call *%rax\n  addq $0x20, %rsp\n  popq %r14\n  popq %rdi\n  popq %rsi\n  popq %rbx\n  popq %rbp\n  ret\n"
+        ".seh_endproc\n");
+
+static int g_test_letterbox;
+static float g_calc_1080p[7] = {1920, 1080, 1.5f, 0, 0, 0, 0};
+
+// A sprite render's frame: [frame + 0x4890] is the idSWF*, whose first field points to its file name.
+static struct {
+    const char *name;
+} g_swf_hud = {"swf/life_gauge/life_gauge.swf"}, g_swf_pause = {"swf/pause/pause_en.swf"};
+static uint8_t g_frame_hud[RENDER_THIS + 8], g_frame_pause[RENDER_THIS + 8];
+
+static void ui(const char *what, void *stub, void *frame, int letterbox, float raise, uint32_t flags, float *calc,
+               float want_y) {
+    float in[2] = {100, 50}, out[4] = {0};
+    char buf[200];
+    g_test_letterbox = letterbox, g_hud_raise = raise;
+    g_last_element = NULL, g_last_kind = -1, g_calc_seen = NULL;
+    call_stub(stub, (void *)0x1230, calc, flags, in, out, frame);
+    snprintf(buf, sizeof buf, "%s: y %.1f (want %.1f), x %.1f", what, out[1], want_y, out[0]);
+    check(close_to(out[1], want_y) && close_to(out[0], 100 * calc[2]) && g_calc_seen == calc &&
+              g_last_element == (void *)0x1230,
+          buf);
+}
+
+static uint8_t *g_lb_seen;
+static float g_lb_seen_t;
+static int g_game_forces;
+static void fake_lbforce(uint8_t *ctl, float now) {  // the game deciding whether to force the bars
+    g_lb_seen = ctl, g_lb_seen_t = now;
+    ctl[0] = (uint8_t)g_game_forces, ctl[1] = (uint8_t)g_game_forces;
+    if (g_game_forces) memset(ctl + 4, 0, 4);
+}
+
+// One frame of the forced letterbox; scoped_ago: ms since a scope mode came through adjust(); drawn_ago: since the
+// scope's image was placed.
+static void lb(const char *what, int letterbox, int forces, int scoped, ULONGLONG scoped_ago, ULONGLONG drawn_ago,
+               int want_gone) {
+    uint8_t ctl[0x24] = {0};
+    int state, two = 2;
+    char buf[160];
+    memcpy(ctl + 4, &two, 4);
+    g_test_letterbox = letterbox, g_game_forces = forces, g_scoped = scoped;
+    g_scoped_at = GetTickCount64() - scoped_ago;
+    g_scope_drawn_at = GetTickCount64() - drawn_ago;
+    g_lb_seen = NULL;
+    h_lbforce(ctl, 12.5f);
+    g_lb_began -= 1000;  // the next call is a later frame
+    memcpy(&state, ctl + 4, 4);
+    snprintf(buf, sizeof buf, "%s: on %d forced %d state %d", what, ctl[0], ctl[1], state);
+    int gone = ctl[0] == 0 && ctl[1] == 0 && state == 2;
+    check(g_lb_seen == ctl && close_to(g_lb_seen_t, 12.5f) && (want_gone ? gone : !forces || !gone), buf);
+}
+
+// A made-up effect: +0x80 its decl (name pointer at +8), +0x88 its render model (scale x, y, z at +0x110).
+static uint8_t g_fx[0xa0], g_fx_decl[0xc8], g_fx_model[0x120];
+static uint8_t g_fx_stage[2][0x110], g_fx_prt[2][0xc8], g_fx_ui[2][0x20];
+static void *g_fx_stages[2];
+static int16_t ui_x(int i) {
+    int16_t v;
+    memcpy(&v, g_fx_ui[i], 2);
+    return v;
+}
+static void fx_stages(void) {  // a centred piece and a side fill at x 362
+    int16_t centre[6] = {640, 360, 0, 0, 0, 0}, fill[6] = {362, 360, 0, 0, 0, 0};
+    void *p, *l = g_fx_stages;
+    int n = 2;
+    for (int i = 0; i < 2; i++) {
+        memset(g_fx_ui[i], 0, sizeof g_fx_ui[i]);
+        memcpy(g_fx_ui[i], i ? fill : centre, 12);
+        p = g_fx_ui[i], memcpy(g_fx_prt[i] + 0x60, &p, 8);
+        p = g_fx_prt[i], memcpy(g_fx_stage[i], &p, 8);
+        g_fx_stages[i] = g_fx_stage[i];
+    }
+    memcpy(g_fx_decl + 104, &l, 8);
+    memcpy(g_fx_decl + 112, &n, 4);
+}
+static float model_sx(void) {
+    float v;
+    memcpy(&v, g_fx_model + 0x114, 4);
+    return v;
+}
+static void fx_named(const char *name) {
+    void *p = g_fx_decl, *m = g_fx_model;
+    const char *n = name;
+    memset(g_fx_decl, 0, sizeof g_fx_decl);
+    memcpy(g_fx_decl + 8, &n, 8);
+    memcpy(g_fx + 0x80, &p, 8);
+    memcpy(g_fx + 0x88, &m, 8);
+    float one = 1.0f;
+    for (int i = 0; i < 3; i++) memcpy(g_fx_model + 0x110 + 4 * i, &one, 4);
+}
+
+static void put_sig_call(uint8_t *base, uint32_t call, const uint8_t *sig, size_t n, uint32_t target) {
+    memcpy(base + call - (n - 1), sig, n);
+    int32_t rel = (int32_t)(target - (call + 5));
+    memcpy(base + call + 1, &rel, 4);
+}
+
 static void put_call(uint8_t *base, uint32_t rva, const uint8_t *before, uint32_t target) {
     memcpy(base + rva - 8, before, 9);
     int32_t rel = (int32_t)(target - (rva + 5));
@@ -122,6 +237,117 @@ int main(int argc, char **argv) {
               "set hook passes the view and a changed copy");
     }
 
+    // The HUD rule, through each stub as the game calls it (62 layout units; scale 1.5 at 1080 lines = 93).
+    o_calc = fake_calc;
+    g_letterbox = &g_test_letterbox;
+    {
+        void *p = &g_swf_hud;
+        memcpy(g_frame_hud + RENDER_THIS, &p, 8);
+        p = &g_swf_pause;
+        memcpy(g_frame_pause + RENDER_THIS, &p, 8);
+    }
+    void *sp = (void *)hud_stub_sprite, *f1 = (void *)hud_stub_fx1, *f2 = (void *)hud_stub_fx2, *f3 = (void *)hud_stub_fx3;
+    g_scoped = 0;
+    ui("HUD sprite, top-left, letterbox off: raised 93", sp, g_frame_hud, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+    ui("another SWF's top-left sprite: unchanged", sp, g_frame_pause, 0, 62, 0x22, g_calc_1080p, 75);
+    ui("a sprite whose SWF can't be read: unchanged", sp, NULL, 0, 62, 0x22, g_calc_1080p, 75);
+    ui("top-left effect, stub 1: raised", f1, NULL, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+    ui("top-left effect, stub 2: raised", f2, NULL, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+    ui("top-left effect, stub 3: raised", f3, NULL, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+    check(g_last_kind == 3, "the stub passes its kind");
+    ui("letterbox on: unchanged", sp, g_frame_hud, 1, 62, 0x22, g_calc_1080p, 75);
+    ui("raise 0: unchanged", sp, g_frame_hud, 0, 0, 0x22, g_calc_1080p, 75);
+    ui("top-right: unchanged", sp, g_frame_hud, 0, 62, 0x24, g_calc_1080p, 75);
+    ui("bottom-left: unchanged", f1, NULL, 0, 62, 0x42, g_calc_1080p, 75);
+    ui("top-centre: unchanged", sp, g_frame_hud, 0, 62, 0x21, g_calc_1080p, 75);
+    ui("centre-left: unchanged", f2, NULL, 0, 62, 0x12, g_calc_1080p, 75);
+    {
+        float k4[7] = {3840, 2160, 3, 38.4f, 0, 0, 0};
+        ui("4K: raised 62 x 3 = 186", sp, g_frame_hud, 0, 62, 0x22, k4, 150 - 186);
+        float wide[7] = {3840, 1080, 1.5f, 0, 0, 0, 0};
+        ui("32:9: the same layout amount", f3, NULL, 0, 62, 0x22, wide, 75 - 93);
+    }
+    {  // a scope mode puts the HUD back at the game's height until the next mode
+        uint8_t e[ENTRY_SIZE], o[ENTRY_SIZE];
+        make_entry(e, "rifle_aim0", 20, 50);
+        adjust(e, o);
+        ui("scoped: unchanged", sp, g_frame_hud, 0, 62, 0x22, g_calc_1080p, 75);
+        ui("scoped, effect: unchanged", f3, NULL, 0, 62, 0x22, g_calc_1080p, 75);
+        make_entry(e, "idle", 65, 95);
+        adjust(e, o);
+        ui("out of the scope: raised again", sp, g_frame_hud, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+    }
+    {  // with the scope's bars removed, the HUD stays raised in the scope
+        uint8_t e[ENTRY_SIZE], o[ENTRY_SIZE];
+        g_scope_bars_off = 1;
+        make_entry(e, "rifle_aim0", 20, 50);
+        adjust(e, o);
+        ui("scoped, bars removed: still raised", sp, g_frame_hud, 0, 62, 0x22, g_calc_1080p, 75 - 93);
+        make_entry(e, "idle", 65, 95);
+        adjust(e, o);
+        g_scope_bars_off = 0;
+        check(GetTickCount64() - g_scoped_at < 1000, "entering a scope mode records the time");
+    }
+    // The forced letterbox, frame by frame: a forcing that starts just after the camera enters a scope mode is
+    // removed until the game stops it; any other is the game's.
+    o_lbforce = fake_lbforce;
+    lb("not forced", 0, 0, 0, 100000, 100000, 0);
+    lb("scope: forced 33 ms after the camera, image not drawn yet: bars gone", 0, 1, 1, 33, 100000, 1);
+    lb("held in the scope, image drawn: still gone", 0, 1, 1, 20000, 10, 1);
+    lb("paused in the scope (image not drawn, game still forcing): the game's", 0, 1, 1, 20000, 500, 0);
+    lb("back from the pause, image drawn: gone again", 0, 1, 1, 20000, 10, 1);
+    lb("camera out, game still forcing for a frame: still gone", 0, 1, 0, 20000, 10, 1);
+    lb("the game stops forcing", 0, 0, 0, 20000, 10, 0);
+    lb("forced while not scoped (title screens): the game's", 0, 1, 0, 100000, 100000, 0);
+    lb("still forced: still the game's", 0, 1, 0, 100000, 100000, 0);
+    lb("not forced", 0, 0, 0, 100000, 100000, 0);
+    lb("forced with a stale scope flag (quit to title while scoped): the game's", 0, 1, 1, 5000, 5000, 0);
+    lb("not forced", 0, 0, 1, 5000, 5000, 0);
+    lb("scope, paused, then quit to the title, forced all along: the game's", 0, 1, 1, 33, 100000, 1);
+    lb("  (paused)", 0, 1, 1, 3000, 2000, 0);
+    lb("  (title)", 0, 1, 1, 30000, 29000, 0);
+    lb("not forced", 0, 0, 0, 100000, 100000, 0);
+    lb("scope with the letterbox on: the game's", 1, 1, 1, 33, 10, 0);
+    lb("not forced", 0, 0, 0, 100000, 100000, 0);
+    g_scoped = 0;
+    {  // the scope's image: the game's height stretch flag on its decl, and the same scale on its width
+        uint8_t ctl[0x24] = {0};
+        g_lb_ctl = ctl;
+        g_scope_decl = NULL;
+        fx_named("_2d/sighting/handgun");
+        scope_fill(g_fx, 0);
+        check(g_fx_decl[0xc1] == 0 && close_to(model_sx(), 1.0f), "another effect: untouched");
+        fx_named("_2d/sighting/sniper");
+        fx_stages();
+        scope_fill(g_fx, 0);
+        check(g_fx_decl[0xc1] == 2 && close_to(model_sx(), 1.40625f) && g_scope_decl == g_fx_decl,
+              "the scope, letterbox off, no bars: stretch flag set, width 1.40625");
+        check(ui_x(0) == 640 && ui_x(1) == 249 && GetTickCount64() - g_scope_drawn_at < 1000,
+              "the side fill moves out with it (362 -> 249), the centred piece stays; drawn time noted");
+        ctl[0] = 1;
+        scope_fill(g_fx, 0);
+        check(close_to(model_sx(), 1.0f) && ui_x(1) == 362, "the scope with the game's bars showing: width 1, fill back");
+        ctl[0] = 0;
+        g_fx_decl[0xc1] = 0;  // the decl loaded again in its place, with the game's values
+        fx_stages();
+        scope_fill(g_fx, 0);
+        check(g_fx_decl[0xc1] == 2 && ui_x(1) == 249, "a reloaded decl is found again and stretched");
+        ctl[0] = 1;
+        scope_fill(g_fx, 0);
+        ctl[0] = 0;
+        scope_fill(g_fx, 1);
+        check(close_to(model_sx(), 1.0f), "the scope with the letterbox on: width 1");
+        memset(g_fx + 0x88, 0, 8);
+        scope_fill(g_fx, 0);
+        check(1, "no render model: nothing written, no crash");
+        g_lb_ctl = NULL;
+    }
+    check(is_hud_swf("swf/life_gauge/life_gauge.swf") && is_hud_swf("swf/dlc/Life_Gauge_kid.swf") &&
+              !is_hud_swf("swf/pause/pause_en.swf") && !is_hud_swf("swf/load_screen/load_screen_en_xb1.swf") &&
+              !is_hud_swf("life_gaug") && !is_hud_swf(""),
+          "is_hud_swf matches the life gauge's file, in any case");
+    g_hud_raise = 62;
+
     // A made-up image: the code match and the redirect.
     {
         size_t size = RVA_BLEND_CALL + 0x1000;
@@ -144,6 +370,32 @@ int main(int argc, char **argv) {
         check(base[RVA_BLEND_CALL] == 0xe8 && stub[0] == 0xff && stub[1] == 0x25 && target == (uint64_t)h_blend,
               "the call reaches h_blend through its stub");
         check(!code_matches(base), "a redirected image no longer matches (no second install)");
+
+        check(!hud_code_matches(base), "no UI code: the HUD code doesn't match");
+        memcpy(base + RVA_CALC, SIG_CALC, sizeof SIG_CALC);
+        memcpy(base + RVA_UI_RENDER, SIG_UI_RENDER, sizeof SIG_UI_RENDER);
+        put_sig_call(base, RVA_UI_SPRITE, SIG_UI_SPRITE, sizeof SIG_UI_SPRITE, RVA_CALC);
+        put_sig_call(base, RVA_UI_FX1, SIG_UI_FX1, sizeof SIG_UI_FX1, RVA_CALC);
+        put_sig_call(base, RVA_UI_FX2, SIG_UI_FX2, sizeof SIG_UI_FX2, RVA_CALC);
+        put_sig_call(base, RVA_UI_FX3, SIG_UI_FX3, sizeof SIG_UI_FX3, RVA_CALC + 4);
+        check(!hud_code_matches(base), "a UI call aimed elsewhere doesn't match");
+        put_sig_call(base, RVA_UI_FX3, SIG_UI_FX3, sizeof SIG_UI_FX3, RVA_CALC);
+        check(hud_code_matches(base), "the expected UI code matches");
+        check(redirect_call(base + RVA_UI_SPRITE, (void *)hud_stub_sprite), "redirect the sprite's UI call");
+        memcpy(&rel, base + RVA_UI_SPRITE + 1, 4);
+        stub = base + RVA_UI_SPRITE + 5 + rel;
+        memcpy(&target, stub + 6, 8);
+        check(stub[0] == 0xff && stub[1] == 0x25 && target == (uint64_t)hud_stub_sprite,
+              "the sprite's UI call reaches its stub");
+        check(!hud_code_matches(base), "a redirected UI call no longer matches");
+        check(!lb_code_matches(base), "no letterbox code: it doesn't match");
+        memcpy(base + RVA_LB_FORCE, SIG_LB_FORCE, sizeof SIG_LB_FORCE);
+        put_sig_call(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE + 16);
+        check(!lb_code_matches(base), "a letterbox call aimed elsewhere doesn't match");
+        put_sig_call(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE);
+        check(lb_code_matches(base), "the expected letterbox code matches");
+        check(redirect_call(base + RVA_LB_FORCE_CALL, (void *)h_lbforce) && !lb_code_matches(base),
+              "redirect the letterbox call; it no longer matches");
     }
 
     // The real code, from a memory image of the running game.
@@ -163,6 +415,8 @@ int main(int argc, char **argv) {
         uint32_t ts = done > 0x400 ? *(uint32_t *)(img + *(uint32_t *)(img + 0x3c) + 8) : 0;
         check(ts == EXPECT_TIMESTAMP, "the image's PE timestamp is the supported build's");
         check(done == (size_t)sz.QuadPart && code_matches(img), "the real code matches");
+        check(done == (size_t)sz.QuadPart && hud_code_matches(img), "the real UI code matches");
+        check(done == (size_t)sz.QuadPart && lb_code_matches(img), "the real letterbox code matches");
     }
 
     printf("%d of %d checks passed\n", g_checks - g_fail, g_checks);

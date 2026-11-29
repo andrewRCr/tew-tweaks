@@ -1,11 +1,14 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.2 has one: the camera's field of view, with its own
-setting while aiming.
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.3 has three, all for playing with the letterbox off:
 
-With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming a gun with the camera
-pulled in to 10 units from the character, so the character's head and body can leave the screen. The game's own
-`g_fov` setting changes nothing.
+- **Field of view.** With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming
+  a gun with the camera pulled in to 10 units from the character, so the character's head and body can leave the
+  screen. The game's own `g_fov` setting changes nothing. The mod widens it, with its own setting while aiming.
+- **The player HUD's height.** The health and stamina bars, matches and ammo sit where the game places them for the
+  letterbox, well below the top of the screen. With the letterbox off, the mod moves them up.
+- **A full-screen rifle scope.** With the letterbox off the game still puts its bars up while you look through the
+  rifle's scope. The mod leaves them off and enlarges the scope's image to fill the screen.
 
 ## Settings
 
@@ -16,7 +19,9 @@ pulled in to 10 units from the character, so the character's head and body can l
 | `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim moves with it in proportion, up to this view |
 | `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera move with it in proportion, up to the standard view |
 | `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
-| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up and each camera mode the first time it's used |
+| `raise`        | 62      | 0        | `[hud]`: with the letterbox off, moves the top-left HUD up by this much, in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
+| `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
+| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up and each camera mode and raised HUD element the first time it's used, 2 also every other piece of UI and the scope's timing |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
 wider: at the defaults sneaking (75 unmodded) and climbing stairs (70) come to 78 with walking, and ladders keep 80.
@@ -43,8 +48,26 @@ of view (and, for an aim, its distance) and passes the copy on. The level's sett
 game's own blend carries the change into and out of aiming. `src/tew_tweaks.c` has the details, including the
 addresses and the bytes it checks.
 
+The game places its UI (Flash menus and HUD, and 2D particle effects) through one function that turns a position in
+a 1280x720 layout, anchored to a corner, an edge or the centre, into a position on the screen. The DLL redirects the
+four calls to it. With the letterbox off, it moves up the pieces anchored to the top-left corner that make up the
+player HUD: the sprites of the health and stamina gauge's Flash file, and the matches, equipped item and ammo, which
+are particle effects. Other Flash files anchor top-left too (the pause menu's title, the loading screen) and stay
+where they are.
+
+Even with the letterbox off, the game decides once a frame whether to force the bars on: on the title screens, on
+the pause screen, and in some player states, the rifle scope among them. The DLL redirects that call. When a forcing
+begins as the camera enters a scope mode, it clears the decision for as long as the scope's image is being drawn, so
+the pause screen and the title, which the game reaches without a break in the forcing, keep their bars. The scope's
+image is drawn for the letterboxed frame and ends where the bars were. The game has its own stretch for UI drawn with
+the letterbox off, a flag in the effect's definition that scales its height by 1.40625 (720 over the 512 between the
+bars at 16:9), and it sets the flag only for its damage overlays. The DLL sets it on the scope's effect and scales
+the effect's width and the positions of its pieces (the black fill beside the circle sits at a fixed point) by the
+same factor, so the circle stays round and fills the screen's height.
+
 The executable's code is encrypted on disk by Steam's DRM and decrypted as the game starts, after the DLL has
-loaded. The DLL waits for the expected code to appear, then makes its change.
+loaded. The DLL waits for the expected code to appear, then makes its changes. Each part checks its own code and is
+left out, with a line in the log, if that code differs.
 
 ## Build
 
@@ -60,8 +83,8 @@ Tests, run outside the game under Wine:
     x86_64-w64-mingw32-clang -O2 -static -o load_test.exe tests/load_test.c
     WINEDLLOVERRIDES="dinput8=n,b" wine load_test.exe <folder holding dinput8.dll and a test ini>
 
-`patch_test` checks the mode rules, the hooks and the code checks on a made-up image (and, given one, on the real
-code). `load_test` loads the DLL, checks that `DirectInput8Create` reaches the system's dinput8, and checks the log.
+`patch_test` checks the camera mode rules, the HUD and scope rules, the hooks and the code checks on a made-up image
+(and, given one, on the real code). `load_test` loads the DLL, checks that `DirectInput8Create` reaches the system's dinput8, and checks the log.
 The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
 
 ## Tested
@@ -77,3 +100,12 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   checks against the game's code; `load_test` passed.
 - 2026-11-29, 0.2 in game, with the default ini: its log showed the standard view and running at 65 -> 78 degrees,
   each sneaking mode at 75 -> 78, and the handgun's aim at 48 -> 68 with the camera at distance 10 -> 35.
+- 2026-11-29, 0.3 outside the game, under Wine proton-11.0-3: `patch_test` passed all 98 checks, including the code
+  checks against the game's code; `load_test` passed.
+- 2026-11-29, 0.3 in game (3840x2160, letterbox off): with `raise=62` the health and stamina bars, matches and ammo
+  moved up together; with the letterbox on nothing moved. The pause menu's title and chapter name, the inventory, the
+  weapon wheel, the title and loading screens stayed where the game puts them. In the rifle scope, at both zoom
+  levels, the bars stayed off and the scope's image filled the screen with the circle round and the side fill meeting
+  it, with no flash of bars going in or out; pausing while scoped and quitting to the title from there kept those
+  screens' bars. An earlier 0.3 build that kept the scope's bars, as `fullscreen_scope=0` does, dropped the raised
+  HUD back below them while scoped and raised it again after.
