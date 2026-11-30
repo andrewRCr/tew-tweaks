@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+
+// main.cpp: the DLL's entry points, and the start-up thread that checks the game and installs each part.
+//
+// TEW_Tweaks for The Evil Within, Steam build (EvilWithin.exe with PE timestamp 0x5566c3d1; anything else: nothing is
+// changed). Loaded as dinput8.dll, which the game imports; DirectInput8Create forwards to the system's own
+// dinput8.dll. No game files are replaced.
+//
+// What it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
+// or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
+// PC version, with its sprint times on the upgrade screen (stamina.cpp). game.hpp holds every address and signature
+// for this build of the game; settings.cpp reads TEW_Tweaks.ini.
+//
+// The executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
+// has loaded, so a worker thread waits for the expected code to appear before changing anything.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wchar.h>
+
+#include "camera.hpp"
+#include "game.hpp"
+#include "game_state.hpp"
+#include "hud.hpp"
+#include "modkit/check.hpp"
+#include "modkit/ini.hpp"
+#include "modkit/log.hpp"
+#include "modkit/mem.hpp"
+#include "settings.hpp"
+#include "stamina.hpp"
+
+#define VERSION "0.5"
+
+namespace tew {
+
+typedef HRESULT(WINAPI *di8create_fn)(HINSTANCE, DWORD, REFIID, LPVOID *, void *);
+
+static HMODULE g_self;
+
+static DWORD WINAPI worker(LPVOID) {
+    wchar_t dir[MAX_PATH], path[MAX_PATH];
+    modkit::ini::module_dir(g_self, dir, MAX_PATH);
+    _snwprintf(path, MAX_PATH, L"%lsTEW_Tweaks.ini", dir);
+    Settings s = read_settings(path);
+    _snwprintf(path, MAX_PATH, L"%lsTEW_Tweaks.log", dir);
+    modkit::log::Options log;
+    log.path = s.log > 0 ? path : nullptr;
+    log.level = s.log;
+    modkit::log::open(log);
+    uint8_t *base = (uint8_t *)GetModuleHandleW(nullptr);
+    uint32_t ts = modkit::pe_timestamp(base);
+    modkit::log::line(1,
+                      "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud raise=%.1f "
+                      "position=%s fullscreen_scope=%d stamina extra_base=%s log=%d",
+                      VERSION, ts, s.fov, s.aim_fov, s.aim_distance, s.hud_raise, HUD_POSITIONS[s.hud_position],
+                      s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.log);
+    if (ts != EXPECT_TIMESTAMP) {
+        modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
+        return 0;
+    }
+    // Wait for the DRM wrapper to decrypt the code (up to 2 minutes), then for its pages to be executable again.
+    int i;
+    for (i = 0; i < 12000 && !code_matches(base) && !hud_code_matches(base) && !lb_code_matches(base) &&
+                !stamina_code_matches(base);
+         i++)
+        Sleep(10);
+    if (i == 12000) {
+        modkit::log::line(1, "game code differs from the supported version; nothing changed");
+        return 0;
+    }
+    for (i = 0; i < 1000 && !(modkit::executable(base + RVA_BLEND_CALL) && modkit::executable(base + RVA_SET_CALL) &&
+                              modkit::executable(base + RVA_UI_SPRITE) && modkit::executable(base + RVA_UI_FX1));
+         i++)
+        Sleep(10);
+    Sleep(500);
+    if (!code_matches(base))
+        modkit::log::line(1, "camera code differs from the supported version; field of view unchanged");
+    else
+        camera::install(base, s);
+    if (s.fullscreen_scope) {
+        if (!lb_code_matches(base))
+            modkit::log::line(1, "letterbox code differs from the supported version; scope as the game has it");
+        else
+            hud::install_scope(base, s);
+    }
+    bool game_fns = stamina_code_matches(base);  // before the stamina call is redirected
+    game_state::init(base, game_fns);
+    if (s.hud_position == 1 && !game_fns)
+        modkit::log::line(1, "game code differs from the supported version; HUD stays top left");
+    if (s.stamina) {
+        if (!game_fns)
+            modkit::log::line(1, "stamina code differs from the supported version; stamina as the game has it");
+        else
+            stamina::install(base, s);
+    }
+    if (s.hud_raise > 0.0f || s.hud_position == 1) {
+        if (!hud_code_matches(base)) modkit::log::line(1, "UI code differs from the supported version; HUD unchanged");
+        else hud::install(base, s);
+    }
+    return 0;
+}
+
+}  // namespace tew
+
+extern "C" __declspec(dllexport) HRESULT WINAPI DirectInput8Create(HINSTANCE inst, DWORD ver, REFIID riid,
+                                                                   LPVOID *out, void *outer) {
+    static tew::di8create_fn real;
+    if (!real) {
+        wchar_t sys[MAX_PATH], p[MAX_PATH], got[MAX_PATH];
+        UINT ns = GetSystemDirectoryW(sys, MAX_PATH);
+        _snwprintf(p, MAX_PATH, L"%ls\\dinput8.dll", sys);
+        HMODULE m = LoadLibraryW(p);
+        DWORD ng = m ? GetModuleFileNameW(m, got, MAX_PATH) : 0;
+        if (m && ng > ns && _wcsnicmp(got, sys, ns) == 0 && m != tew::g_self)
+            real = (tew::di8create_fn)(void *)GetProcAddress(m, "DirectInput8Create");
+        if (!real) modkit::log::line(1, "system dinput8.dll not found");
+    }
+    if (!real) return E_FAIL;
+    return real(inst, ver, riid, out, outer);
+}
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        tew::g_self = inst;
+        DisableThreadLibraryCalls(inst);
+        HANDLE t = CreateThread(nullptr, 0, tew::worker, nullptr, 0, nullptr);
+        if (t) CloseHandle(t);
+    }
+    return TRUE;
+}

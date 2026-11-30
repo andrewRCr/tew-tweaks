@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: MIT
+
+// game.cpp: the checks that the running game holds the code the mod patches (see game.hpp).
+#include "game.hpp"
+
+#include "modkit/check.hpp"
+
+namespace tew {
+
+bool code_matches(const uint8_t *base) {
+    return modkit::bytes_at(base, RVA_BLEND, SIG_BLEND) && modkit::bytes_at(base, RVA_SET, SIG_SET) &&
+           modkit::call_matches(base, RVA_BLEND_CALL, SIG_BLEND_CALL, RVA_BLEND) &&
+           modkit::call_matches(base, RVA_SET_CALL, SIG_SET_CALL, RVA_SET);
+}
+
+bool hud_code_matches(const uint8_t *base) {
+    return modkit::bytes_at(base, RVA_CALC, SIG_CALC) && modkit::bytes_at(base, RVA_UI_RENDER, SIG_UI_RENDER) &&
+           modkit::call_matches(base, RVA_UI_SPRITE, SIG_UI_SPRITE, RVA_CALC) &&
+           modkit::call_matches(base, RVA_UI_FX1, SIG_UI_FX1, RVA_CALC) &&
+           modkit::call_matches(base, RVA_UI_FX2, SIG_UI_FX2, RVA_CALC) &&
+           modkit::call_matches(base, RVA_UI_FX3, SIG_UI_FX3, RVA_CALC);
+}
+
+bool lb_code_matches(const uint8_t *base) {
+    return modkit::bytes_at(base, RVA_LB_FORCE, SIG_LB_FORCE) &&
+           modkit::call_matches(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, RVA_LB_FORCE);
+}
+
+bool stamina_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    uint64_t slot;
+    if (!modkit::bytes_at(base, RVA_STAMINA_ADD, SIG_STAMINA_ADD) ||
+        !modkit::bytes_at(base, RVA_DIFFICULTY, SIG_DIFFICULTY) ||
+        !modkit::bytes_at(base, RVA_GAME_TYPE, SIG_GAME_TYPE))
+        return false;
+    if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot) || slot != loaded_at + RVA_DIFFICULTY)
+        return false;
+    if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot) || slot != loaded_at + RVA_GAME_TYPE)
+        return false;
+    return modkit::call_matches(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
+}
+
+bool skill_code_matches(const uint8_t *base) {
+    uint8_t lea[7];
+    int32_t rel;
+    if (!modkit::bytes_at(base, RVA_SKILL_KEY, SIG_SKILL_KEY)) return false;
+    if (!modkit::read(base + RVA_SKILL_KEY_FMT, lea, 7) || lea[0] != 0x48 || lea[1] != 0x8d || lea[2] != 0x15)
+        return false;
+    memcpy(&rel, lea + 3, 4);
+    if (RVA_SKILL_KEY_FMT + 7 + (uint32_t)rel != RVA_SKILL_FMT) return false;
+    return modkit::bytes_at(base, RVA_SKILL_FMT, (const uint8_t *)SKILL_FMT, sizeof SKILL_FMT);
+}
+
+}  // namespace tew

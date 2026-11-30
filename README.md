@@ -54,8 +54,8 @@ gun aim and so on. Each mode has its own field of view, distance from the charac
 mode changes, the game copies the new mode's settings and hands the copy to one of two functions. One blends the
 camera toward them, the other sets them at once. The DLL redirects the one call to each. It widens the copy's field
 of view (and, for an aim, its distance) and passes the copy on. The level's settings are never written, and the
-game's own blend carries the change into and out of aiming. `src/tew_tweaks.c` has the details, including the
-addresses and the bytes it checks.
+game's own blend carries the change into and out of aiming. `src/camera.cpp` has the details; `src/game.hpp` holds
+every address the mod uses and the bytes it checks.
 
 The game places its UI (Flash menus and HUD, and 2D particle effects) through one function that turns a position in
 a 1280x720 layout, anchored to a corner, an edge or the centre, into a position on the screen. The DLL redirects the
@@ -101,21 +101,35 @@ left out, with a line in the log, if that code differs.
 
 ## Build
 
-    python3 build.py <llvm-mingw's x86_64-w64-mingw32-clang> [out dir]
+C++20, built with llvm-mingw 20261117 (UCRT), with no exceptions, no RTTI and no outside libraries:
 
-It builds `dinput8.dll` (no PE timestamp, so the same compiler gives the same bytes) and copies the ini into
-`build/`. Built with llvm-mingw 20261117 (UCRT).
+    python3 build.py <llvm-mingw's x86_64-w64-mingw32-clang++> [out dir]
 
-Tests, run outside the game under Wine:
+It builds `dinput8.dll` from `src/*.cpp` (no PE timestamp, so the same compiler gives the same bytes) and copies the
+ini into `build/`. The source, a file per concern:
 
-    x86_64-w64-mingw32-clang -O2 -static -o patch_test.exe tests/patch_test.c
-    wine patch_test.exe [memory image of the running game's EvilWithin.exe]
-    x86_64-w64-mingw32-clang -O2 -static -o load_test.exe tests/load_test.c
-    WINEDLLOVERRIDES="dinput8=n,b" wine load_test.exe <folder holding dinput8.dll and a test ini>
+| File | What it holds |
+| --- | --- |
+| `src/main.cpp` | The DLL's entry point, `DirectInput8Create`, and the start-up thread that checks the game and installs each part. |
+| `src/settings.cpp` | `TEW_Tweaks.ini`, read once into one struct that each part is given. |
+| `src/game.hpp`, `src/game.cpp` | This build of the game: every address, structure offset and byte signature, and the checks that the running game holds that code. A game update changes these. |
+| `src/game_state.cpp` | The difficulty, and whether this is the main story, from the game's own functions. |
+| `src/camera.cpp` | The field of view and the aim's distance. |
+| `src/hud.cpp` | The HUD's height and position, and the full-screen rifle scope. |
+| `src/stamina.cpp` | Stamina, and the upgrade screen's sprint times. |
+| `src/modkit/` | A copy of modkit (MIT, its own `LICENSE`): the log, memory reads, hooking, code checks and ini reading this mod shares with others. Its `STAMP` holds modkit's version and the hash of the copied files; the copy isn't edited here. |
 
-`patch_test` checks the camera mode rules, the HUD and scope rules, the hooks and the code checks on a made-up image
-(and, given one, on the real code). `load_test` loads the DLL, checks that `DirectInput8Create` reaches the system's dinput8, and checks the log.
-The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
+Tests, run outside the game (under Wine when not on Windows), with one command:
+
+    python3 tests/run.py <x86_64-w64-mingw32-clang++> [--image <memory image of the running game's EvilWithin.exe>]
+
+It checks the modkit copy against its `STAMP`, builds the DLL and both tests, and runs them. `patch_test` checks the
+camera mode rules, the HUD and scope rules, the stamina table, the settings, the hooks, each part's install and the
+code checks on made-up images (and, given one, on the real code), one named case per function;
+`build/patch_test.exe [--image <file>] [case ...]` runs some alone. `load_test` loads the DLL from a folder of its own
+with a test ini (`fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`), checks that `DirectInput8Create` reaches the
+system's dinput8, and checks the log. The start-up thread's order (which part installs when, after the game's code
+is decrypted) is checked only in the game.
 
 ## Tested
 
@@ -160,3 +174,14 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   Time as 5.0s, 6.0s, 8.0s, 10.0s and 12.0s+ for levels 1 to 5 and 5.0s in its list, with the steps between them
   unchanged; before, 3.0s to 10.0s+. The other six languages' text was checked against the newer version's files, not
   in game.
+- 2026-11-29, 0.5 rewritten in C++ (the same changes, a file per feature, the shared code from modkit 0.1.0),
+  outside the game, under Wine proton-11.0-3: `patch_test` passed all 176 checks in 27 cases: the C build's 158 check
+  lines unchanged (the HUD stubs' element and kind now read from the log), including the code checks against the
+  game's code, and 18 new checks that each part's install patches the calls it should and logs what the C build logged
+  in game; `load_test` passed; two builds gave the same bytes; the DLL exports only `DirectInput8Create` and imports
+  what the C build did.
+- 2026-11-29, the same C++ build in game (3840x2160, letterbox off; `position=bottom_right`, `extra_base=all`, the
+  other settings at their defaults), loading a Nightmare save, aiming, running, sprinting, sneaking and using the rifle
+  scope: everything looked as before, and the log matched the C build's for the same settings line for line: each
+  part installed, the camera modes' angles and the aim's distance, the HUD moved to the bottom right, the newer
+  version's stamina table set, and the scope stretched to the screen.
