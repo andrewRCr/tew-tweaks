@@ -49,10 +49,10 @@ static DWORD WINAPI worker(LPVOID) {
     uint8_t *base = (uint8_t *)GetModuleHandleW(nullptr);
     uint32_t ts = modkit::pe_timestamp(base);
     modkit::log::line(1,
-                      "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud raise=%.1f "
-                      "position=%s fullscreen_scope=%d stamina extra_base=%s log=%d",
-                      VERSION, ts, s.fov, s.aim_fov, s.aim_distance, s.hud_raise, HUD_POSITIONS[s.hud_position],
-                      s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.log);
+                      "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud "
+                      "toward_edge=%.1f position=%s fullscreen_scope=%d stamina extra_base=%s log=%d",
+                      VERSION, ts, s.fov, s.aim_fov, s.aim_distance, s.hud_toward_edge,
+                      HUD_POSITIONS[s.hud_position], s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.log);
     if (ts != EXPECT_TIMESTAMP) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
@@ -92,7 +92,7 @@ static DWORD WINAPI worker(LPVOID) {
         else
             stamina::install(base, s);
     }
-    if (s.hud_raise > 0.0f || s.hud_position == 1) {
+    if (s.hud_toward_edge > 0.0f || s.hud_position == 1) {
         if (!hud_code_matches(base)) modkit::log::line(1, "UI code differs from the supported version; HUD unchanged");
         else hud::install(base, s);
     }

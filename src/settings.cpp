@@ -15,9 +15,9 @@ Settings read_settings(const wchar_t *path) {
     s.fov = get_float(path, L"fov", L"fov", s.fov);
     s.aim_fov = get_float(path, L"fov", L"aim_fov", s.aim_fov);
     s.aim_distance = get_float(path, L"fov", L"aim_distance", s.aim_distance);
-    s.hud_raise = get_float(path, L"hud", L"raise", s.hud_raise);
-    if (!(s.hud_raise >= 0.0f)) s.hud_raise = 0.0f;
-    if (s.hud_raise > 360.0f) s.hud_raise = 360.0f;
+    s.hud_toward_edge = get_float(path, L"hud", L"toward_edge", s.hud_toward_edge);
+    if (!(s.hud_toward_edge >= 0.0f)) s.hud_toward_edge = 0.0f;
+    if (s.hud_toward_edge > 360.0f) s.hud_toward_edge = 360.0f;
     s.hud_position = get_choice(path, L"hud", L"position", positions, 2, 0);
     s.fullscreen_scope = get_int(path, L"hud", L"fullscreen_scope", s.fullscreen_scope) != 0;
     // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival.

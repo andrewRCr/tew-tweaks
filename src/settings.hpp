@@ -17,7 +17,7 @@ struct Settings {
     float fov = 78.0f;              ///< [fov] fov: the standard view, horizontal degrees; 0 = as the game has it
     float aim_fov = 68.0f;          ///< [fov] aim_fov: a gun aim, horizontal degrees; 0 = as the game has it
     float aim_distance = 25.0f;     ///< [fov] aim_distance: added to the aim camera's distance
-    float hud_raise = 62.0f;        ///< [hud] raise: in the 1280x720 layout's units, 0 to 360
+    float hud_toward_edge = 62.0f;  ///< [hud] toward_edge: up at top_left, down at bottom_right; layout units, 0 to 360
     int hud_position = 0;           ///< [hud] position: 0 top_left, 1 bottom_right
     bool fullscreen_scope = true;   ///< [hud] fullscreen_scope
     int stamina = 1;                ///< [stamina] extra_base: 0 off, 1 Casual and Survival, 2 every difficulty

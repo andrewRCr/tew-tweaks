@@ -249,7 +249,7 @@ static float place(void *calc, uint32_t flags, const float *in, float *out, void
     float raise = 0.0f, scale = ((const float *)calc)[2];
     *moved = 0;
     bool bars_up = camera::scoped() && !g_scope_bars_off;  // the scope's bars are showing: the HUD goes back under them
-    float lift = letterbox == 0 && !bars_up ? s.hud_raise : 0.0f;
+    float lift = letterbox == 0 && !bars_up ? s.hud_toward_edge : 0.0f;
     bool corner = s.hud_position == 1;
     uint32_t x = flags & 0x10f, y = flags & 0x2f0;
     if (x == 0x2 && y == 0x20 && (lift > 0.0f || corner)) {
@@ -346,7 +346,10 @@ bool install(uint8_t *base, const Settings &s) {
     ok = ok && modkit::redirect_call(base + RVA_UI_FX1, (const void *)hud_stub_fx1);
     ok = ok && modkit::redirect_call(base + RVA_UI_FX2, (const void *)hud_stub_fx2);
     ok = ok && modkit::redirect_call(base + RVA_UI_FX3, (const void *)hud_stub_fx3);
-    if (!ok) g_settings.hud_raise = 0.0f, g_settings.hud_position = 0;  // all four or none: the parts move together
+    if (!ok) {  // all four or none: the parts move together
+        g_settings.hud_toward_edge = 0.0f;
+        g_settings.hud_position = 0;
+    }
     modkit::log::line(1, !ok                           ? "couldn't redirect the UI calls; HUD unchanged"
                          : g_settings.hud_position == 1 ? "HUD in the bottom right"
                                                         : "HUD raise on");

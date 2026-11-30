@@ -277,7 +277,7 @@ static void ui(const char *what, void *stub, void *frame, int letterbox, float r
                : stub == (void *)hud::hud_stub_fx3 ? 3
                                                    : 0;
     g_test_letterbox = letterbox;
-    hud::g_settings.hud_raise = raise;
+    hud::g_settings.hud_toward_edge = raise;
     g_calc_seen = nullptr;
     make_element();
     memset(hud::g_ui_seen, 0, sizeof hud::g_ui_seen);  // so this placement is logged
@@ -668,6 +668,30 @@ static void settings_read_extra_base() {
     DeleteFileW(path);
 }
 
+static void settings_read_toward_edge() {
+    wchar_t tmp[MAX_PATH], path[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    _snwprintf(path, MAX_PATH, L"%lstew_tweaks_patch_test.ini", tmp);
+    struct {
+        const wchar_t *key, *value;
+        float want;
+    } values[] = {{L"toward_edge", L"30", 30}, {L"toward_edge", L"0", 0}, {L"toward_edge", L"500", 360},
+                  {L"toward_edge", L"-5", 0},  {L"toward_edge", L"x", 62}, {L"raise", L"10", 62},
+                  {nullptr, nullptr, 62}};
+    for (const auto &v : values) {
+        DeleteFileW(path);
+        if (v.key) WritePrivateProfileStringW(L"hud", v.key, v.value, path);
+        else WritePrivateProfileStringW(L"main", L"log", L"1", path);
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path);
+        float got = read_settings(path).hud_toward_edge;
+        char what[96];
+        snprintf(what, sizeof what, "hud: %ls=%ls reads as %.0f (want %.0f)", v.key ? v.key : L"(none)",
+                 v.value ? v.value : L"", got, v.want);
+        check(close_to(got, v.want), what);
+    }
+    DeleteFileW(path);
+}
+
 // The HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's far
 // corner lands as far from the bottom and right edges as the game puts its near corner from the top and left. The
 // game functions say main story (type 0) or a DLC (3).
@@ -732,7 +756,7 @@ static void hud_bottom_right_placement() {
     };
     for (const auto &h : hud) {
         hud::g_settings.hud_position = h.corner;
-        hud::g_settings.hud_raise = 62;
+        hud::g_settings.hud_toward_edge = 62;
         g_test_letterbox = h.letterbox;
         camera::g_scoped = h.scoped;
         hud::g_scope_bars_off = false;
@@ -1058,6 +1082,7 @@ static const Case CASES[] = {
     CASE(stamina_table_follows_difficulty_and_story),
     CASE(stamina_leaves_an_unknown_table),
     CASE(settings_read_extra_base),
+    CASE(settings_read_toward_edge),
     CASE(hud_bottom_right_placement),
     CASE(upgrade_text_by_language),
     CASE(upgrade_screen_code_match),

@@ -26,7 +26,7 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
 | `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim moves with it in proportion, up to this view |
 | `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera move with it in proportion, up to the standard view |
 | `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
-| `raise`        | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD up (down at `bottom_right`) by this much, in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
+| `toward_edge`  | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD this much toward its edge of the screen (up at `top_left`, down at `bottom_right`), in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
 | `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
@@ -185,3 +185,6 @@ is decrypted) is checked only in the game.
   scope: everything looked as before, and the log matched the C build's for the same settings line for line: each
   part installed, the camera modes' angles and the aim's distance, the HUD moved to the bottom right, the newer
   version's stamina table set, and the scope stretched to the screen.
+- 2026-11-29, `[hud] raise` renamed `toward_edge`, outside the game, under Wine proton-11.0-3: `patch_test` passed
+  183 checks in 28 cases, including the new setting read at its default, its range and in place of an old `raise`
+  line; `load_test` passed with `toward_edge` in the start-up line.
