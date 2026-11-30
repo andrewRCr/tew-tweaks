@@ -15,7 +15,7 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
 - **Stamina as the game's newer PC version has it.** The newer PC version (checked against the Microsoft Store's,
   1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at full speed
   (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the same way, and
-  can make it on every difficulty.
+  can make it on every difficulty. The upgrade screen shows the matching sprint times, as that version's does.
 
 ## Settings
 
@@ -90,6 +90,11 @@ DLL redirects that call and, just before it, sets the table to the one the curre
 difficulty and whether a DLC is loaded through the game's own functions. It writes only over one of those two tables,
 so a table that is anything else is left alone.
 
+The upgrade screen's sprint times are text in the game's language files, not worked out from the table. The newer
+version adds a second set with 2 s more and shows it while its table applies. The DLL wraps the one function the menu
+asks for each text's key: while the newer table is set, the stamina levels' times are answered with that version's
+text for the game's language, which the menu shows as it is.
+
 The executable's code is encrypted on disk by Steam's DRM and decrypted as the game starts, after the DLL has
 loaded. The DLL waits for the expected code to appear, then makes its changes. Each part checks its own code and is
 left out, with a line in the log, if that code differs.
@@ -142,7 +147,7 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   from empty): the values the newer version's table gives. It felt right in play. These were measured with an earlier
   0.4 build whose setting took numbers; this build differs only in how it reads the setting and in its log text, and
   its log at `all` showed the same table set as the level loaded.
-- 2026-11-29, 0.5 outside the game, under Wine proton-11.0-3: `patch_test` passed all 140 checks, including the code
+- 2026-11-29, 0.5 outside the game, under Wine proton-11.0-3: `patch_test` passed all 158 checks, including the code
   checks against the game's code; `load_test` passed.
 - 2026-11-29, 0.5 in game (3840x2160, letterbox off), with `position=bottom_right`: the health gauge, matches, weapon
   and ammo moved to the bottom-right corner together, and the log showed the crossbow's bolt icon and its change
@@ -151,3 +156,7 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   pause screen hides the HUD as before. The position was set by eye in the running game with an earlier 0.5 build
   whose values could be changed live; this build has those values built in, and its log and a screenshot showed the
   HUD where they put it. Not tried in the DLCs.
+- 2026-11-29, 0.5 in game, with the newer version's table set (English): the upgrade screen showed Maximum Sprint
+  Time as 5.0s, 6.0s, 8.0s, 10.0s and 12.0s+ for levels 1 to 5 and 5.0s in its list, with the steps between them
+  unchanged; before, 3.0s to 10.0s+. The other six languages' text was checked against the newer version's files, not
+  in game.

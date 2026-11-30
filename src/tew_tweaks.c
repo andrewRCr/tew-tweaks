@@ -635,6 +635,8 @@ static int main_story(void) {
     return g_main_story;
 }
 
+static volatile int g_stamina_newer;  // the loaded table is the newer version's, as last seen by the sprint setup
+
 __attribute__((used)) float h_stamina_add(uint8_t *player) {
     static int last_want = -2, last_difficulty = -2, last_type = -2, last_level = -2, last_set = -2;
     static LONG calls;
@@ -651,6 +653,7 @@ __attribute__((used)) float h_stamina_add(uint8_t *player) {
             if (memcmp(cur, to, sizeof cur)) memcpy(lv, to, sizeof cur);
             set = want;
         }
+        g_stamina_newer = set >= 0 ? set : is_newer;
     }
     rd(player + PLAYER_STAMINA_LEVEL, &level, 4);
     if (want != last_want || difficulty != last_difficulty || type != last_type || level != last_level ||
@@ -665,19 +668,105 @@ __attribute__((used)) float h_stamina_add(uint8_t *player) {
     return o_stamina_add(player);
 }
 
+// The upgrade screen. Its sprint times are text in the game's language files ("3.0s" for level 1 and so on, under
+// "#str_skillmenu_text_ability_stamina_lv1_value"), not worked out from the table, so on their own they keep the old
+// times. The newer version adds a second set of entries, 2 s more and each language writing the number its own way
+// (5.0s, 6.0s, 8.0s, 10.0s, 12.0s+ in English), and uses them while its table applies. The menu asks one function
+// (RVA 0x958b80) for each entry's key and hands the key to its Flash UI, which shows the text a key names and any
+// other text as it is. That function is wrapped: while the newer table is set, the stamina levels' time keys are
+// answered with the newer version's text for the game's language (sys_lang).
+#define RVA_SKILL_KEY 0x958b80u      // (menu, suffix 0 value / 1 percent / 2 increase, item, level - 1, sub)
+#define RVA_SKILL_KEY_FMT 0x958c56u  // its lea of the key's format
+#define RVA_SKILL_FMT 0x1610768u
+#define RVA_SYS_LANG 0x2140cc0u      // the sys_lang cvar; its value's text pointer at +8
+static const uint8_t SIG_SKILL_KEY[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48,
+                                        0x89, 0x74, 0x24, 0x18, 0x48, 0x89, 0x7c, 0x24, 0x20, 0x41, 0x54,
+                                        0x41, 0x55, 0x41, 0x57, 0x48, 0x83, 0xec, 0x30, 0x49, 0x63};
+static const char SKILL_FMT[] = "#str_skillmenu_text_%s_lv%d_%s";
+static const char STAMINA_KEY[] = "#str_skillmenu_text_ability_stamina_lv";
+typedef const char *(*skill_key_fn)(void *menu, int suffix, int item, int level, int sub);
+static skill_key_fn o_skill_key;
+static char g_stamina_text[5][24];
+
+// The newer version's time for upgrade level 1 to 5 as its text in a language has it; NULL for any other language.
+static const char *stamina_text(int level, const char *lang, char *out, size_t size) {
+    static const int secs[5] = {5, 6, 8, 10, 12};
+    const char *fmt = NULL;
+    if (!strcmp(lang, "english")) fmt = "%d.0s%s";
+    else if (!strcmp(lang, "french") || !strcmp(lang, "italian") || !strcmp(lang, "german") ||
+             !strcmp(lang, "spanish"))
+        fmt = "%d,0s%s";
+    else if (!strcmp(lang, "russian")) fmt = "%d.0 \xd1\x81%s";  // "с", Cyrillic
+    else if (!strcmp(lang, "polish")) fmt = "%d.0 s%s";
+    if (!fmt || level < 1 || level > 5) return NULL;
+    snprintf(out, size, fmt, secs[level - 1], level == 5 ? "+" : "");
+    return out;
+}
+
+__attribute__((used)) const char *h_skill_key(void *menu, int suffix, int item, int level, int sub) {
+    const char *key = o_skill_key(menu, suffix, item, level, sub);
+    size_t n = sizeof STAMINA_KEY - 1;
+    if (!g_stamina_newer || !key || strncmp(key, STAMINA_KEY, n)) return key;
+    int lv = key[n] - '0';
+    if (lv < 1 || lv > 5 || (strcmp(key + n + 1, "_value") && strcmp(key + n + 1, "_percent"))) return key;
+    char lang[16] = "";
+    const char *text = NULL;
+    if (rd(g_base + RVA_SYS_LANG + 8, &text, 8) && text) rd(text, lang, sizeof lang - 1);
+    const char *t = stamina_text(lv, lang, g_stamina_text[lv - 1], sizeof g_stamina_text[0]);
+    static int logged;
+    if (!logged) {
+        logged = 1;
+        log_line(1, "upgrade screen: stamina times %s (%s)", t ? "as the newer version's" : "left", lang);
+    }
+    return t ? t : key;
+}
+
+// Executable memory within a rel32 jump of at.
+static uint8_t *alloc_near(uint8_t *at) {
+    uint8_t *stub = NULL;
+    uint64_t start = ((uint64_t)at + 0x2000000ull) & ~0xffffull;
+    for (uint64_t a = start; a < (uint64_t)at + 0x70000000ull && !stub; a += 0x10000)
+        stub = VirtualAlloc((void *)a, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    return stub;
+}
+
+// A 14-byte absolute jump.
+static void put_jump(uint8_t *p, const void *to) {
+    uint64_t target = (uint64_t)to;
+    p[0] = 0xff, p[1] = 0x25;
+    memset(p + 2, 0, 4);
+    memcpy(p + 6, &target, 8);
+}
+
+// Send a function's calls to fn: its first instruction, 5 bytes that run the same anywhere, becomes a jump to a stub
+// that jumps to fn, and *orig gets that instruction followed by a jump back, to call the function itself.
+static int detour(uint8_t *at, void *fn, void **orig) {
+    uint8_t *stub = alloc_near(at);
+    if (!stub) return 0;
+    int64_t rel = (int64_t)(stub - (at + 5));
+    if (rel > 0x7fffffffLL || rel < -0x80000000LL) return 0;
+    put_jump(stub, fn);
+    memcpy(stub + 16, at, 5);
+    put_jump(stub + 21, at + 5);
+    FlushInstructionCache(GetCurrentProcess(), stub, 64);
+    *orig = stub + 16;
+    DWORD old;
+    if (!VirtualProtect(at, 5, PAGE_EXECUTE_READWRITE, &old)) return 0;
+    int32_t r32 = (int32_t)rel;
+    at[0] = 0xe9;
+    memcpy(at + 1, &r32, 4);
+    VirtualProtect(at, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 5);
+    return 1;
+}
+
 // Point one rel32 call at fn, through a 14-byte absolute jump placed within the call's reach.
 static int redirect_call(uint8_t *call, void *fn) {
-    uint8_t *stub = NULL;
-    uint64_t start = ((uint64_t)call + 0x2000000ull) & ~0xffffull;
-    for (uint64_t a = start; a < (uint64_t)call + 0x70000000ull && !stub; a += 0x10000)
-        stub = VirtualAlloc((void *)a, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    uint8_t *stub = alloc_near(call);
     if (!stub) return 0;
     int64_t rel = (int64_t)(stub - (call + 5));
     if (rel > 0x7fffffffLL || rel < -0x80000000LL) return 0;
-    uint64_t target = (uint64_t)fn;
-    stub[0] = 0xff, stub[1] = 0x25;
-    memset(stub + 2, 0, 4);
-    memcpy(stub + 6, &target, 8);
+    put_jump(stub, fn);
     FlushInstructionCache(GetCurrentProcess(), stub, 14);
     DWORD old;
     if (!VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old)) return 0;
@@ -747,6 +836,17 @@ static int stamina_code_matches_at(uint8_t *base, uint64_t loaded_at) {
 }
 
 static int stamina_code_matches(uint8_t *base) { return stamina_code_matches_at(base, (uint64_t)base); }
+
+// The upgrade screen's key function, and its key format where it expects it.
+static int skill_code_matches(uint8_t *base) {
+    uint8_t b[64];
+    int32_t rel;
+    if (!rd(base + RVA_SKILL_KEY, b, sizeof SIG_SKILL_KEY) || memcmp(b, SIG_SKILL_KEY, sizeof SIG_SKILL_KEY)) return 0;
+    if (!rd(base + RVA_SKILL_KEY_FMT, b, 7) || b[0] != 0x48 || b[1] != 0x8d || b[2] != 0x15) return 0;
+    memcpy(&rel, b + 3, 4);
+    if (RVA_SKILL_KEY_FMT + 7 + rel != RVA_SKILL_FMT) return 0;
+    return rd(base + RVA_SKILL_FMT, b, sizeof SKILL_FMT) && !memcmp(b, SKILL_FMT, sizeof SKILL_FMT);
+}
 
 static int executable(void *p) {
     MEMORY_BASIC_INFORMATION mbi;
@@ -845,6 +945,14 @@ static DWORD WINAPI worker(LPVOID unused) {
             int ok = redirect_call(base + RVA_STAMINA_ADD_CALL, (void *)h_stamina_add);
             log_line(1, ok ? (g_stamina == 2 ? "stamina on (every difficulty)" : "stamina on (Casual and Survival)")
                            : "couldn't redirect the stamina call; stamina as the game has it");
+            if (ok && !skill_code_matches(base)) {
+                log_line(1, "upgrade screen code differs from the supported version; its sprint times as the game "
+                            "has them");
+            } else if (ok) {
+                ok = detour(base + RVA_SKILL_KEY, (void *)h_skill_key, (void **)&o_skill_key);
+                log_line(1, ok ? "upgrade screen's sprint times follow the stamina table"
+                               : "couldn't wrap the upgrade screen's text; its sprint times as the game has them");
+            }
         }
     }
     if (g_hud_raise > 0.0f || g_hud_corner) {

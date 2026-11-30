@@ -492,7 +492,9 @@ int main(int argc, char **argv) {
             float add = h_stamina_add(player);
             char what[160];
             snprintf(what, sizeof what, "stamina: %s (level %d adds %.0f)", cases[k].what, cases[k].level, add);
-            check(!memcmp(table, cases[k].after, sizeof table) && close_to(add, cases[k].add), what);
+            check(!memcmp(table, cases[k].after, sizeof table) && close_to(add, cases[k].add) &&
+                      g_stamina_newer == !memcmp(table, STAMINA_NEWER, sizeof table),
+                  what);
         }
         {  // a table that is neither of the two: never written
             static const float other[5] = {0, 1, 3, 5, 8};
@@ -537,7 +539,8 @@ int main(int argc, char **argv) {
         static float k4[7] = {3840, 2160, 3, 38.4f, 0, 0, 0};
         static struct {
             const char *name;
-        } swf_inv = {INVENTORY_SWF}, swf_other = {"swf/make_bolt/make_bolt.swf"}, swf_sub = {"swf/subtitles/subtitle_fr.swf"};
+        } swf_inv = {INVENTORY_SWF}, swf_other = {"swf/make_bolt/make_bolt.swf"},
+          swf_sub = {"swf/subtitles/subtitle_fr.swf"};
         static uint8_t frame_inv[RENDER_THIS + 8], frame_other[RENDER_THIS + 8], frame_sub[RENDER_THIS + 8],
             counts[0x40], counts_inst[0x68];
         void *q = &swf_inv;
@@ -569,8 +572,9 @@ int main(int argc, char **argv) {
              2160 - (HUD_BLOCK_Y - 62) * 3 + nudge, 0x44},
             {"bottom right: an effect's near corner", 1, 0, 0, 0, 2, NULL, g_fx, 0x22, HUD_BLOCK_X, HUD_BLOCK_Y,
              3840 - left - HUD_BLOCK_W * 3 - nudge, 2160 - (HUD_BLOCK_Y - 62 + HUD_BLOCK_H) * 3 + nudge, 0x44},
-            {"bottom right, letterbox on: no raise", 1, 0, 1, 0, 0, g_frame_hud, counts, 0x22, HUD_BLOCK_X + HUD_BLOCK_W,
-             HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge, 2160 - HUD_BLOCK_Y * 3 + nudge, 0x44},
+            {"bottom right, letterbox on: no raise", 1, 0, 1, 0, 0, g_frame_hud, counts, 0x22,
+             HUD_BLOCK_X + HUD_BLOCK_W, HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge, 2160 - HUD_BLOCK_Y * 3 + nudge,
+             0x44},
             {"bottom right, scoped with the game's bars: no raise", 1, 0, 0, 1, 2, NULL, g_fx, 0x22,
              HUD_BLOCK_X + HUD_BLOCK_W, HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge, 2160 - HUD_BLOCK_Y * 3 + nudge,
              0x44},
@@ -617,6 +621,77 @@ int main(int argc, char **argv) {
                   "bottom right, the game's functions unchecked: top left, raised");
         }
         g_hud_corner = 0, g_game_fns = 0, g_main_story_at = 0, o_calc = fake_calc;
+
+        // The upgrade screen's text: the newer version's times by language, and the key function wrapped.
+        {
+            char buf[24];
+            const char *t1 = stamina_text(1, "english", buf, sizeof buf);
+            check(t1 && !strcmp(t1, "5.0s"), "upgrade text: english level 1 is 5.0s");
+            check(!strcmp(stamina_text(5, "english", buf, sizeof buf), "12.0s+"),
+                  "upgrade text: english level 5 is 12.0s+");
+            check(!strcmp(stamina_text(4, "french", buf, sizeof buf), "10,0s"),
+                  "upgrade text: french level 4 is 10,0s");
+            check(!strcmp(stamina_text(2, "russian", buf, sizeof buf), "6.0 \xd1\x81"),
+                  "upgrade text: russian level 2 is 6.0 (Cyrillic s)");
+            check(!strcmp(stamina_text(5, "polish", buf, sizeof buf), "12.0 s+"),
+                  "upgrade text: polish level 5 is 12.0 s+");
+            check(!stamina_text(1, "japanese", buf, sizeof buf) && !stamina_text(0, "english", buf, sizeof buf) &&
+                      !stamina_text(6, "english", buf, sizeof buf),
+                  "upgrade text: another language, or a level outside 1 to 5: none");
+        }
+        {
+            memset(base + RVA_SKILL_KEY, 0, 64);
+            check(!skill_code_matches(base), "upgrade screen: an empty image doesn't match");
+            memcpy(base + RVA_SKILL_KEY, SIG_SKILL_KEY, sizeof SIG_SKILL_KEY);
+            int32_t rel = (int32_t)(RVA_SKILL_FMT - (RVA_SKILL_KEY_FMT + 7));
+            uint8_t lea[7] = {0x48, 0x8d, 0x15};
+            memcpy(lea + 3, &rel, 4);
+            memcpy(base + RVA_SKILL_KEY_FMT, lea, 7);
+            check(!skill_code_matches(base), "upgrade screen: no key format: doesn't match");
+            memcpy(base + RVA_SKILL_FMT, SKILL_FMT, sizeof SKILL_FMT);
+            check(skill_code_matches(base), "upgrade screen: the expected code matches");
+        }
+        {
+            // A stand-in key function, starting with the game's own first instruction: it returns the key set below.
+            static const char *g_key;
+            uint8_t *fn = alloc_near((uint8_t *)stamina_text);
+            uint8_t code[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0x48, 0x8b, 0x00, 0xc3};
+            uint64_t pk = (uint64_t)&g_key;
+            memcpy(code + 7, &pk, 8);  // mov rax, &g_key; mov rax, [rax]; ret
+            memcpy(fn, code, sizeof code);
+            check(detour(fn, (void *)h_skill_key, (void **)&o_skill_key) && fn[0] == 0xe9,
+                  "upgrade screen: the key function is wrapped");
+            static char lang[16] = "english";
+            char *lp = lang;
+            memcpy(base + RVA_SYS_LANG + 8, &lp, 8);
+            struct {
+                const char *what, *key;
+                int newer;
+                const char *lang, *want;
+            } keys[] = {
+                {"newer table, level 1's time", "#str_skillmenu_text_ability_stamina_lv1_value", 1, "english", "5.0s"},
+                {"newer table, level 3's time (percent)", "#str_skillmenu_text_ability_stamina_lv3_percent", 1,
+                 "english", "8.0s"},
+                {"newer table, in German", "#str_skillmenu_text_ability_stamina_lv4_value", 1, "german", "10,0s"},
+                {"newer table, the increase: the game's", "#str_skillmenu_text_ability_stamina_lv2_increase", 1,
+                 "english", NULL},
+                {"newer table, health: the game's", "#str_skillmenu_text_ability_life_lv1_value", 1, "english", NULL},
+                {"newer table, a language it lacks: the game's", "#str_skillmenu_text_ability_stamina_lv1_value", 1,
+                 "japanese", NULL},
+                {"the game's table: the game's", "#str_skillmenu_text_ability_stamina_lv1_value", 0, "english", NULL},
+            };
+            typedef const char *(*key_fn)(void *, int, int, int, int);
+            for (size_t k = 0; k < sizeof keys / sizeof keys[0]; k++) {
+                g_key = keys[k].key, g_stamina_newer = keys[k].newer;
+                snprintf(lang, sizeof lang, "%s", keys[k].lang);
+                const char *got = ((key_fn)(void *)fn)(NULL, 0, 1, 0, 0);
+                const char *want = keys[k].want ? keys[k].want : keys[k].key;
+                char what[160];
+                snprintf(what, sizeof what, "upgrade screen: %s: %s", keys[k].what, got ? got : "(null)");
+                check(got && !strcmp(got, want), what);
+            }
+            g_stamina_newer = 0;
+        }
     }
 
     // The real code, from a memory image of the running game.
@@ -638,6 +713,7 @@ int main(int argc, char **argv) {
         check(done == (size_t)sz.QuadPart && code_matches(img), "the real code matches");
         check(done == (size_t)sz.QuadPart && hud_code_matches(img), "the real UI code matches");
         check(done == (size_t)sz.QuadPart && lb_code_matches(img), "the real letterbox code matches");
+        check(done == (size_t)sz.QuadPart && skill_code_matches(img), "the real upgrade screen code matches");
         check(done == (size_t)sz.QuadPart && stamina_code_matches_at(img, 0x140000000ull),
               "the real stamina code matches (vtable slots as written at the image's base, 0x140000000)");
     }
