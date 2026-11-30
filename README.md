@@ -1,6 +1,7 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.3 has three, all for playing with the letterbox off:
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.4 has four. The first three are for playing with the
+letterbox off:
 
 - **Field of view.** With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming
   a gun with the camera pulled in to 10 units from the character, so the character's head and body can leave the
@@ -9,6 +10,10 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.3 has three, all f
   letterbox, well below the top of the screen. With the letterbox off, the mod moves them up.
 - **A full-screen rifle scope.** With the letterbox off the game still puts its bars up while you look through the
   rifle's scope. The mod leaves them off and enlarges the scope's image to fill the screen.
+- **Stamina as the game's newer PC version has it.** The newer PC version (checked against the Microsoft Store's,
+  1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at full speed
+  (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the same way, and
+  can make it on every difficulty.
 
 ## Settings
 
@@ -21,7 +26,8 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.3 has three, all f
 | `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
 | `raise`        | 62      | 0        | `[hud]`: with the letterbox off, moves the top-left HUD up by this much, in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
-| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up and each camera mode and raised HUD element the first time it's used, 2 also every other piece of UI and the scope's timing |
+| `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
+| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI and the scope's timing |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
 wider: at the defaults sneaking (75 unmodded) and climbing stairs (70) come to 78 with walking, and ladders keep 80.
@@ -64,6 +70,14 @@ the letterbox off, a flag in the effect's definition that scales its height by 1
 bars at 16:9), and it sets the flag only for its damage overlays. The DLL sets it on the scope's effect and scales
 the effect's width and the positions of its pieces (the black fill beside the circle sits at a fixed point) by the
 same factor, so the circle stays round and fills the screen's height.
+
+How long you can sprint comes from the game's stamina upgrade table, which gives the seconds each upgrade level adds:
+the sprint runs at full speed for 3 s plus that many, and lasts 5 s plus 1.25 times that many. The newer PC version's
+one change to stamina is to that table: in the main story on Casual and Survival, it replaces the game's 0, 1, 3, 5, 7
+with 2, 3, 5, 7, 9. The game reads the table through one small function when it works out the sprint's lengths. The
+DLL redirects that call and, just before it, sets the table to the one the current game calls for, checking the
+difficulty and whether a DLC is loaded through the game's own functions. It writes only over one of those two tables,
+so a table that is anything else is left alone.
 
 The executable's code is encrypted on disk by Steam's DRM and decrypted as the game starts, after the DLL has
 loaded. The DLL waits for the expected code to appear, then makes its changes. Each part checks its own code and is
@@ -109,3 +123,11 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   it, with no flash of bars going in or out; pausing while scoped and quitting to the title from there kept those
   screens' bars. An earlier 0.3 build that kept the scope's bars, as `fullscreen_scope=0` does, dropped the raised
   HUD back below them while scoped and raised it again after.
+- 2026-11-29, 0.4 outside the game, under Wine proton-11.0-3: `patch_test` passed all 126 checks, including the code
+  checks against the game's code; `load_test` passed.
+- 2026-11-29, 0.4 in game, on a Nightmare save with no stamina upgrade: at `casual_survival` the log read the
+  difficulty as Nightmare and left the table as the game has it. At `all` the table read from the game's memory was
+  2, 3, 5, 7, 9, and the sprint ran 5.0 s at full speed and 7.5 s in all, refilling at the same rate as before (4.5 s
+  from empty): the values the newer version's table gives. It felt right in play. These were measured with an earlier
+  0.4 build whose setting took numbers; this build differs only in how it reads the setting and in its log text, and
+  its log at `all` showed the same table set as the level loaded.

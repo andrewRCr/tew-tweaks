@@ -176,6 +176,19 @@ static void put_call(uint8_t *base, uint32_t rva, const uint8_t *before, uint32_
     memcpy(base + rva + 1, &rel, 4);
 }
 
+// Stand-in for the game's stamina function: the loaded table's entry for the player's level, as it reads it.
+static float stamina_add_stand_in(void *player) {
+    uint8_t *decl;
+    float *lv;
+    int n, level;
+    memcpy(&decl, (uint8_t *)player + PLAYER_UPGRADES, 8);
+    memcpy(&n, decl + DECL_STAMINA_NUM, 4);
+    if (n <= 0) return 0;
+    memcpy(&lv, decl + DECL_STAMINA_LIST, 8);
+    memcpy(&level, (uint8_t *)player + PLAYER_STAMINA_LEVEL, 4);
+    return lv[level - 1];
+}
+
 int main(int argc, char **argv) {
     InitializeCriticalSection(&g_cs);
     g_t0 = GetTickCount64();
@@ -398,6 +411,116 @@ int main(int argc, char **argv) {
               "redirect the letterbox call; it no longer matches");
     }
 
+    // Stamina: a made-up image with the two game functions (each "mov eax, imm32; ret"), idGameLocal's vtable and its
+    // pointer, and a player whose loaded upgrade table is the game's own.
+    {
+        size_t size = RVA_GAME + 0x1000;
+        uint8_t *base = VirtualAlloc(NULL, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        check(!stamina_code_matches(base), "stamina: an empty image doesn't match");
+        memcpy(base + RVA_STAMINA_ADD, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD);
+        memcpy(base + RVA_DIFFICULTY, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY);
+        memcpy(base + RVA_GAME_TYPE, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE);
+        uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
+        memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
+        slot = (uint64_t)(base + RVA_GAME_TYPE);
+        memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
+        put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL,
+                     RVA_STAMINA_ADD + 4);
+        check(!stamina_code_matches(base), "stamina: a call aimed elsewhere doesn't match");
+        put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
+        check(stamina_code_matches(base), "stamina: the expected code matches");
+        slot = (uint64_t)(base + RVA_GAME_TYPE + 1);
+        memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
+        check(!stamina_code_matches(base), "stamina: a vtable slot pointing elsewhere doesn't match");
+        slot = (uint64_t)(base + RVA_GAME_TYPE);
+        memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
+        check(redirect_call(base + RVA_STAMINA_ADD_CALL, (void *)h_stamina_add) && !stamina_code_matches(base),
+              "stamina: redirect the call; it no longer matches");
+
+        // The rules, on made-up objects: the game functions return what each case sets.
+        static uint8_t game[64], player[PLAYER_STAMINA_LEVEL + 8], decl[DECL_STAMINA_NUM + 8];
+        static float table[5];
+        uint8_t *gp = game, *vt = base + RVA_GAME_VTABLE, *dp = decl;
+        float *tp = table;
+        memcpy(game, &vt, 8);
+        memcpy(player + PLAYER_UPGRADES, &dp, 8);
+        memcpy(decl + DECL_STAMINA_LIST, &tp, 8);
+        g_base = base;
+        o_stamina_add = stamina_add_stand_in;
+        struct {
+            const char *what;
+            int sprint, difficulty, type, num, level, game_set;
+            const float *before, *after;
+            float add;
+        } cases[] = {
+            {"Casual, main story: the newer version's table", 1, 0, 0, 5, 1, 1, STAMINA_GAME, STAMINA_NEWER, 2},
+            {"Survival: the newer version's", 1, 1, 0, 5, 3, 1, STAMINA_NEWER, STAMINA_NEWER, 5},
+            {"Nightmare: back to the game's own", 1, 2, 0, 5, 1, 1, STAMINA_NEWER, STAMINA_GAME, 0},
+            {"AKUMU: the game's own", 1, 3, 0, 5, 5, 1, STAMINA_GAME, STAMINA_GAME, 7},
+            {"every difficulty asked for, Nightmare: the newer version's", 2, 2, 0, 5, 1, 1, STAMINA_GAME,
+             STAMINA_NEWER, 2},
+            {"every difficulty asked for, AKUMU: the newer version's", 2, 3, 0, 5, 2, 1, STAMINA_GAME, STAMINA_NEWER,
+             3},
+            {"a DLC on Casual: the game's own", 1, 0, 3, 5, 1, 1, STAMINA_NEWER, STAMINA_GAME, 0},
+            {"no game object: left as it is", 1, 0, 0, 5, 1, 0, STAMINA_GAME, STAMINA_GAME, 0},
+            {"a table of 4: left as it is", 1, 0, 0, 4, 1, 1, STAMINA_GAME, STAMINA_GAME, 0},
+        };
+        for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++) {
+            g_stamina = cases[k].sprint;
+            uint8_t ret_d[6] = {0xb8, 0, 0, 0, 0, 0xc3}, ret_t[6] = {0xb8, 0, 0, 0, 0, 0xc3};
+            memcpy(ret_d + 1, &cases[k].difficulty, 4);
+            memcpy(ret_t + 1, &cases[k].type, 4);
+            memcpy(base + RVA_DIFFICULTY, ret_d, 6);
+            memcpy(base + RVA_GAME_TYPE, ret_t, 6);
+            FlushInstructionCache(GetCurrentProcess(), base, size);
+            uint8_t *g = cases[k].game_set ? gp : NULL;
+            memcpy(base + RVA_GAME, &g, 8);
+            memcpy(decl + DECL_STAMINA_NUM, &cases[k].num, 4);
+            memcpy(player + PLAYER_STAMINA_LEVEL, &cases[k].level, 4);
+            memcpy(table, cases[k].before, sizeof table);
+            float add = h_stamina_add(player);
+            char what[160];
+            snprintf(what, sizeof what, "stamina: %s (level %d adds %.0f)", cases[k].what, cases[k].level, add);
+            check(!memcmp(table, cases[k].after, sizeof table) && close_to(add, cases[k].add), what);
+        }
+        {  // a table that is neither of the two: never written
+            static const float other[5] = {0, 1, 3, 5, 8};
+            g_stamina = 1;
+            uint8_t ret[6] = {0xb8, 0, 0, 0, 0, 0xc3};
+            memcpy(base + RVA_DIFFICULTY, ret, 6);
+            memcpy(base + RVA_GAME_TYPE, ret, 6);
+            FlushInstructionCache(GetCurrentProcess(), base, size);
+            memcpy(base + RVA_GAME, &gp, 8);
+            int five = 5;
+            memcpy(decl + DECL_STAMINA_NUM, &five, 4);
+            memcpy(table, other, sizeof table);
+            h_stamina_add(player);
+            check(!memcmp(table, other, sizeof table), "stamina: an unknown table is left as it is");
+        }
+        g_stamina = 1;
+
+        // The setting's values, read from an ini.
+        wchar_t tmp[MAX_PATH], path[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        _snwprintf(path, MAX_PATH, L"%lstew_tweaks_patch_test.ini", tmp);
+        struct {
+            const wchar_t *value;
+            int want;
+        } values[] = {{L"off", 0}, {L"0", 0}, {L"OFF", 0}, {L"casual_survival", 1}, {L"1", 1}, {L"all", 2},
+                      {L"2", 2},   {L"All", 2}, {L"", 1}, {L"3", 1}, {L"everything", 1}, {NULL, 1}};
+        for (size_t k = 0; k < sizeof values / sizeof values[0]; k++) {
+            DeleteFileW(path);
+            if (values[k].value) WritePrivateProfileStringW(L"stamina", L"extra_base", values[k].value, path);
+            else WritePrivateProfileStringW(L"main", L"log", L"1", path);
+            WritePrivateProfileStringW(NULL, NULL, NULL, path);
+            char what[96];
+            snprintf(what, sizeof what, "stamina: extra_base=%ls reads as %s",
+                     values[k].value ? values[k].value : L"(none)", STAMINA_NAMES[values[k].want]);
+            check(ini_stamina(path) == values[k].want, what);
+        }
+        DeleteFileW(path);
+    }
+
     // The real code, from a memory image of the running game.
     if (argc > 1) {
         HANDLE f = CreateFileA(argv[1], GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -417,6 +540,8 @@ int main(int argc, char **argv) {
         check(done == (size_t)sz.QuadPart && code_matches(img), "the real code matches");
         check(done == (size_t)sz.QuadPart && hud_code_matches(img), "the real UI code matches");
         check(done == (size_t)sz.QuadPart && lb_code_matches(img), "the real letterbox code matches");
+        check(done == (size_t)sz.QuadPart && stamina_code_matches_at(img, 0x140000000ull),
+              "the real stamina code matches (vtable slots as written at the image's base, 0x140000000)");
     }
 
     printf("%d of %d checks passed\n", g_checks - g_fail, g_checks);

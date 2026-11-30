@@ -19,6 +19,9 @@
 // h_lbforce and scope_fill): with the letterbox off, the bars the game forces on in the scope are left off and the
 // scope's image is stretched to fill the screen.
 //
+// Stamina (see "Stamina" below): the stamina of the game's newer PC version, which adds 2 s to every level of the
+// stamina upgrade table on Casual and Survival.
+//
 // The executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
 // has loaded, so a worker thread waits for the expected code to appear before changing anything.
 #define WIN32_LEAN_AND_MEAN
@@ -29,7 +32,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define VERSION "0.3"
+#define VERSION "0.4"
 #define EXPECT_TIMESTAMP 0x5566c3d1u
 
 #define RVA_BLEND 0x9125a0u       // idPlayerView: blend toward a mode entry (this, entry)
@@ -492,6 +495,98 @@ __attribute__((used)) void h_lbforce(uint8_t *ctl, float now) {
     last = cur;
 }
 
+// Stamina. The player's sprint setup (RVA 0x7f52a0, idPlayer's vtable slot 244; seen in game running once as a level
+// loads) sets the sprint's full-speed time to pm_sprintFullSpeedTime (3 s) plus the stamina upgrade's added seconds,
+// and its total to pm_sprintMaxTime (5 s) plus 1.25 times them. The added seconds come from the upgrade table the game
+// loads (player/upgradesettingbase: 0, 1, 3, 5, 7 for levels 1 to 5), read through one small function. The game's newer
+// PC version (read from the Microsoft Store's, 1.4.0.0) has the same table, setup and settings, and one change: in one
+// of the player's functions (its vtable slot 229), in the main story (not a DLC) and on Casual or Survival, and with a
+// new setting of its own on (g_difficulty_super_easy, on by default), it writes 2, 3, 5, 7, 9 over the loaded table, so
+// every level sprints 2 s longer at full speed (5 s before any upgrade) and has 2.5 s more stamina in all. Here the
+// setup's call to that function is redirected: before the game reads the table, the table is set to the one the current
+// game calls for, by the same checks (the game's own difficulty and game-type functions), and set back when they no
+// longer hold, since the loaded table outlives a change of difficulty.
+#define RVA_STAMINA_ADD 0x964320u       // idPlayer: the stamina upgrade's added seconds at the current level (this)
+#define RVA_STAMINA_ADD_CALL 0x7f52c4u  // its call in the sprint setup
+#define RVA_GAME 0x9ab3af0u             // the idGameLocal pointer
+#define RVA_GAME_VTABLE 0x15d0268u      // idGameLocal's vtable
+#define RVA_DIFFICULTY 0x79cb00u        // its slot 0x570: 0 Casual, 1 Survival, 2 Nightmare, 3 AKUMU
+#define RVA_GAME_TYPE 0x79d440u         // its slot 0x5b8: 0 the main story, others the DLCs (from the map's number)
+#define SLOT_DIFFICULTY (0x570 / 8)
+#define SLOT_GAME_TYPE (0x5b8 / 8)
+#define PLAYER_UPGRADES 0x8b08          // idPlayer: the loaded tngDeclPlayerUpgrade
+#define PLAYER_STAMINA_LEVEL 0x8b28     // idPlayer: levelSettings.staminaLevel (1 to 5)
+#define DECL_STAMINA_LIST 0xa8          // tngDeclPlayerUpgrade: staminaLv's list and count
+#define DECL_STAMINA_NUM 0xb0
+static const uint8_t SIG_STAMINA_ADD[] = {0x48, 0x8b, 0x81, 0x08, 0x8b, 0x00, 0x00, 0x83, 0xb8, 0xb0, 0x00, 0x00, 0x00,
+                                          0x00, 0x7e, 0x15, 0x48, 0x63, 0x89, 0x28, 0x8b, 0x00, 0x00, 0x48, 0x8b, 0x80,
+                                          0xa8, 0x00, 0x00, 0x00, 0xf3, 0x0f, 0x10, 0x44, 0x88, 0xfc, 0xc3};
+static const uint8_t SIG_STAMINA_ADD_CALL[] = {0x48, 0x8b, 0xcf, 0x3b, 0xd8, 0x0f, 0x94, 0xc3, 0xe8};
+static const uint8_t SIG_DIFFICULTY[] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x8b, 0x1d, 0x4c, 0x99,
+                                         0x31, 0x09, 0x85, 0xdb, 0x78, 0x23, 0x83, 0xfb, 0x04, 0x7c};
+static const uint8_t SIG_GAME_TYPE[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48,
+                                        0x8b, 0x01, 0x48, 0x8b, 0xf9, 0xff, 0x90, 0xf8, 0x05, 0x00, 0x00};
+static const float STAMINA_GAME[5] = {0, 1, 3, 5, 7};   // the loaded table, as this version leaves it
+static const float STAMINA_NEWER[5] = {2, 3, 5, 7, 9};  // as the newer version sets it
+typedef float (*stamina_add_fn)(void *player);
+typedef int (*game_int_fn)(void *game);
+static stamina_add_fn o_stamina_add;
+static uint8_t *g_base;
+static int g_stamina = 1;  // ini [stamina] extra_base: 0 off, 1 Casual and Survival, 2 every difficulty
+static const char *const STAMINA_NAMES[3] = {"off", "casual_survival", "all"};
+
+// ini [stamina] extra_base: off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival.
+static int ini_stamina(const wchar_t *path) {
+    wchar_t v[32];
+    GetPrivateProfileStringW(L"stamina", L"extra_base", L"", v, 32, path);
+    if (!_wcsicmp(v, L"off") || !wcscmp(v, L"0")) return 0;
+    if (!_wcsicmp(v, L"all") || !wcscmp(v, L"2")) return 2;
+    return 1;
+}
+
+// 1 if the newer version's table applies now, 0 if not, -1 if the game object can't be checked.
+static int stamina_wanted(int *difficulty, int *type) {
+    uint8_t *game = NULL, *vt = NULL;
+    void *fd = NULL, *ft = NULL;
+    *difficulty = *type = -1;
+    if (!rd(g_base + RVA_GAME, &game, 8) || !game || !rd(game, &vt, 8) || vt != g_base + RVA_GAME_VTABLE) return -1;
+    if (!rd(vt + 8 * SLOT_DIFFICULTY, &fd, 8) || !rd(vt + 8 * SLOT_GAME_TYPE, &ft, 8)) return -1;
+    if (fd != (void *)(g_base + RVA_DIFFICULTY) || ft != (void *)(g_base + RVA_GAME_TYPE)) return -1;
+    *type = ((game_int_fn)ft)(game);
+    *difficulty = ((game_int_fn)fd)(game);
+    return *type == 0 && (g_stamina == 2 || *difficulty <= 1);
+}
+
+__attribute__((used)) float h_stamina_add(uint8_t *player) {
+    static int last_want = -2, last_difficulty = -2, last_type = -2, last_level = -2, last_set = -2;
+    static LONG calls;
+    uint8_t *decl = NULL;
+    float *lv = NULL, cur[5];
+    int n = 0, level = 0, set = -1, difficulty = -1, type = -1, want = -1;
+    InterlockedIncrement(&calls);
+    if (rd(player + PLAYER_UPGRADES, &decl, 8) && decl && rd(decl + DECL_STAMINA_LIST, &lv, 8) && lv &&
+        rd(decl + DECL_STAMINA_NUM, &n, 4) && n == 5 && rd(lv, cur, sizeof cur)) {
+        want = stamina_wanted(&difficulty, &type);
+        int is_game = !memcmp(cur, STAMINA_GAME, sizeof cur), is_newer = !memcmp(cur, STAMINA_NEWER, sizeof cur);
+        if (want >= 0 && (is_game || is_newer)) {
+            const float *to = want ? STAMINA_NEWER : STAMINA_GAME;
+            if (memcmp(cur, to, sizeof cur)) memcpy(lv, to, sizeof cur);
+            set = want;
+        }
+    }
+    rd(player + PLAYER_STAMINA_LEVEL, &level, 4);
+    if (want != last_want || difficulty != last_difficulty || type != last_type || level != last_level ||
+        set != last_set) {
+        log_line(1, "stamina setup (call %ld): difficulty %d, game type %d, stamina level %d, table %s", calls,
+                 difficulty, type, level,
+                 set == 1   ? "the newer version's (2 3 5 7 9)"
+                 : set == 0 ? "the game's own (0 1 3 5 7)"
+                            : "left as it is (not one of the two known, or the game couldn't be checked)");
+        last_want = want, last_difficulty = difficulty, last_type = type, last_level = level, last_set = set;
+    }
+    return o_stamina_add(player);
+}
+
 // Point one rel32 call at fn, through a 14-byte absolute jump placed within the call's reach.
 static int redirect_call(uint8_t *call, void *fn) {
     uint8_t *stub = NULL;
@@ -557,6 +652,24 @@ static int lb_code_matches(uint8_t *base) {
     return call_matches(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE);
 }
 
+// The stamina function and its call, the two game functions and their vtable slots. The slots hold absolute
+// addresses: loaded_at is where the image was loaded when they were written (the base itself in the game).
+static int stamina_code_matches_at(uint8_t *base, uint64_t loaded_at) {
+    uint8_t b[64];
+    uint64_t slot;
+    if (!rd(base + RVA_STAMINA_ADD, b, sizeof SIG_STAMINA_ADD) || memcmp(b, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD))
+        return 0;
+    if (!rd(base + RVA_DIFFICULTY, b, sizeof SIG_DIFFICULTY) || memcmp(b, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY))
+        return 0;
+    if (!rd(base + RVA_GAME_TYPE, b, sizeof SIG_GAME_TYPE) || memcmp(b, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE)) return 0;
+    if (!rd(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8) || slot != loaded_at + RVA_DIFFICULTY) return 0;
+    if (!rd(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8) || slot != loaded_at + RVA_GAME_TYPE) return 0;
+    return call_matches(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL,
+                        RVA_STAMINA_ADD);
+}
+
+static int stamina_code_matches(uint8_t *base) { return stamina_code_matches_at(base, (uint64_t)base); }
+
 static int executable(void *p) {
     MEMORY_BASIC_INFORMATION mbi;
     if (!VirtualQuery(p, &mbi, sizeof mbi)) return 0;
@@ -584,6 +697,7 @@ static DWORD WINAPI worker(LPVOID unused) {
     if (!(g_hud_raise >= 0.0f)) g_hud_raise = 0.0f;
     if (g_hud_raise > 360.0f) g_hud_raise = 360.0f;
     g_fullscreen_scope = GetPrivateProfileIntW(L"hud", L"fullscreen_scope", g_fullscreen_scope, path) != 0;
+    g_stamina = ini_stamina(path);
     g_loglevel = GetPrivateProfileIntW(L"main", L"log", 1, path);
     if (g_loglevel > 0) {
         _snwprintf(path, MAX_PATH, L"%lsTEW_Tweaks.log", dir);
@@ -594,15 +708,19 @@ static DWORD WINAPI worker(LPVOID unused) {
     uint32_t ts = *(uint32_t *)(base + *(uint32_t *)(base + 0x3c) + 8);
     log_line(1,
              "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud raise=%.1f "
-             "fullscreen_scope=%d log=%d",
-             VERSION, ts, g_fov, g_aim_fov, g_aim_distance, g_hud_raise, g_fullscreen_scope, g_loglevel);
+             "fullscreen_scope=%d stamina extra_base=%s log=%d",
+             VERSION, ts, g_fov, g_aim_fov, g_aim_distance, g_hud_raise, g_fullscreen_scope, STAMINA_NAMES[g_stamina],
+             g_loglevel);
     if (ts != EXPECT_TIMESTAMP) {
         log_line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
     }
     // Wait for the DRM wrapper to decrypt the code (up to 2 minutes), then for its pages to be executable again.
     int i;
-    for (i = 0; i < 12000 && !code_matches(base) && !hud_code_matches(base) && !lb_code_matches(base); i++) Sleep(10);
+    for (i = 0; i < 12000 && !code_matches(base) && !hud_code_matches(base) && !lb_code_matches(base) &&
+                !stamina_code_matches(base);
+         i++)
+        Sleep(10);
     if (i == 12000) {
         log_line(1, "game code differs from the supported version; nothing changed");
         return 0;
@@ -630,6 +748,17 @@ static DWORD WINAPI worker(LPVOID unused) {
             g_scope_bars_off = redirect_call(base + RVA_LB_FORCE_CALL, (void *)h_lbforce);
             log_line(1, g_scope_bars_off ? "full-screen scope on"
                                          : "couldn't redirect the letterbox call; scope as the game has it");
+        }
+    }
+    g_base = base;
+    if (g_stamina) {
+        if (!stamina_code_matches(base)) {
+            log_line(1, "stamina code differs from the supported version; stamina as the game has it");
+        } else {
+            o_stamina_add = (stamina_add_fn)(void *)(base + RVA_STAMINA_ADD);
+            int ok = redirect_call(base + RVA_STAMINA_ADD_CALL, (void *)h_stamina_add);
+            log_line(1, ok ? (g_stamina == 2 ? "stamina on (every difficulty)" : "stamina on (Casual and Survival)")
+                           : "couldn't redirect the stamina call; stamina as the game has it");
         }
     }
     if (g_hud_raise > 0.0f) {
