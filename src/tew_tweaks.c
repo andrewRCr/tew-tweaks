@@ -32,7 +32,7 @@
 #include <string.h>
 #include <wchar.h>
 
-#define VERSION "0.4"
+#define VERSION "0.5"
 #define EXPECT_TIMESTAMP 0x5566c3d1u
 
 #define RVA_BLEND 0x9125a0u       // idPlayerView: blend toward a mode entry (this, entry)
@@ -209,6 +209,12 @@ static void h_set(void *view, const void *entry) {
 // sprite named "..._topLeft" and so on, and three in tngUIEffect, which use the effect's own alignment. Each call is
 // redirected through a stub that also passes the element (the sprite record or the effect, kept in a callee-saved
 // register at each site), and when the letterbox is off the HUD's elements anchored exactly top-left are raised.
+//
+// Calc keeps every position in the same 1280x720 layout whatever the anchor: left and top place it at in * scale less
+// the safe margin, right and bottom at the screen's width or height less (1280 or 720 - in) * scale plus the margin,
+// so an anchor only says which edge takes up any extra width or height. The HUD can therefore be moved to the bottom
+// right as one block, keeping its arrangement: its pieces are shifted by the same layout amount and anchored bottom
+// right, so it sits as far from the bottom and right edges as the game puts it from the top and left.
 #define RVA_CALC 0xa1710u          // uiAlignCalculator::Calc
 #define RVA_UI_SPRITE 0x373524u    // in idSWF's sprite render; record in rsi (+0x38 idSWFSpriteInstance*)
 #define RVA_UI_FX1 0x8e6b0bu       // in tngUIEffect; effect in r14
@@ -229,6 +235,27 @@ typedef void (*calc_fn)(void *calc, uint32_t flags, const float *in, float *out)
 static calc_fn o_calc;
 static const volatile int *g_letterbox;
 static float g_hud_raise = 62.0f;  // in the 1280x720 layout's units
+static int g_hud_corner;           // ini [hud] position: 0 top_left (where the game puts it), 1 bottom_right
+// The HUD's block as the game places it, in layout units: its left edge, its top before any raise, its width and its
+// height to the health gauge's end (measured in game 2026-11-29 at 3840x2160 with the letterbox off, from the match
+// icon's flame to the health gauge's end and the weapon's ammo count; the stamina gauge shows below it while
+// sprinting, and the health gauge grows with upgrades inside the same circle).
+#define HUD_BLOCK_X 65.8f
+#define HUD_BLOCK_Y 111.33f
+#define HUD_BLOCK_W 115.67f
+#define HUD_BLOCK_H 121.67f
+#define INVENTORY_SWF "swf/inventory/inventory.swf"
+#define INVENTORY_COUNTS "_bottomRight"  // the inventory's key and gel counts, on the right
+#define SUBTITLE_SWF "swf/subtitles/subtitle_"
+#define PROMPT "_bottomRight"  // the subtitles' bottom-right prompt (the rifle scope's zoom)
+// In layout units: the HUD's shift to the bottom right, with the game's top-left margins and then, set by eye in game
+// (2026-11-29), HUD_NUDGE further from the right edge and nearer the bottom; the inventory's counts moved up clear of
+// it; the prompt moved down clear of it.
+#define HUD_NUDGE 8.0f
+#define HUD_DX (1280.0f - 2 * HUD_BLOCK_X - HUD_BLOCK_W - HUD_NUDGE)
+#define HUD_DY (720.0f - 2 * HUD_BLOCK_Y - HUD_BLOCK_H + HUD_NUDGE)
+#define COUNTS_UP 46.0f
+#define PROMPT_DOWN 30.0f
 #define RVA_LB_FORCE 0x20ff10u
 #define RVA_LB_FORCE_CALL 0x20fdd1u
 #define SCOPE_WINDOW_MS 1000
@@ -344,7 +371,7 @@ static void element_name(void *element, int kind, char *out, size_t size) {
 // element) the first time it is placed.
 static uint64_t g_ui_seen[4096];
 static void note_ui(const float *c, uint32_t flags, const float *in, const float *out, void *element, int kind,
-                    void *frame, int letterbox, float raise) {
+                    void *frame, int letterbox, float raise, int moved) {
     static float lw = -1, lh = -1;
     static int llb = -2;
     if (c[0] != lw || c[1] != lh || letterbox != llb) {
@@ -354,8 +381,9 @@ static void note_ui(const float *c, uint32_t flags, const float *in, const float
         log_line(1, "ui layout %.0fx%.0f scale %.3f safe %.1f,%.1f centre %.1f,%.1f letterbox %d bar %.1f", c[0],
                  c[1], c[2], c[3], c[4], c[5], c[6], letterbox, letterbox_bar(c));
     }
-    if (!(g_loglevel >= 2 || raise != 0.0f)) return;
-    uint64_t key = ((uint64_t)(uintptr_t)element << 4) ^ ((uint64_t)flags << 48) ^ (uint64_t)kind ^ (raise != 0.0f);
+    if (!(g_loglevel >= 2 || raise != 0.0f || moved)) return;
+    uint64_t key = ((uint64_t)(uintptr_t)element << 4) ^ ((uint64_t)flags << 48) ^ (uint64_t)kind ^ (raise != 0.0f) ^
+                   ((uint64_t)moved << 1);
     if (!key) key = 1;
     uint64_t h = (key * 0x9e3779b97f4a7c15ull) >> 52;
     EnterCriticalSection(&g_cs);
@@ -374,7 +402,12 @@ static void note_ui(const float *c, uint32_t flags, const float *in, const float
     element_name(element, kind, name, sizeof name);
     if (kind == 0) swf_name(frame, file, sizeof file);
     log_line(1, "ui %s%.0d %s%s%s align %#x at %.1f,%.1f -> %.1f,%.1f%s", kind ? "effect" : "sprite", kind, file,
-             kind ? "" : " ", name, flags, in[0], in[1], out[0], out[1] + raise, raise != 0.0f ? " (raised)" : "");
+             kind ? "" : " ", name, flags, in[0], in[1], out[0], out[1] + raise,
+             moved == 1   ? " (moved to the bottom right)"
+             : moved == 2 ? " (moved up for the HUD)"
+             : moved == 3 ? " (moved down for the HUD)"
+             : raise != 0 ? " (raised)"
+                          : "");
 }
 
 // The scope decl's stage positions, and the game's values to put back.
@@ -427,9 +460,13 @@ static void scope_fill(uint8_t *effect, int letterbox) {
     memcpy(model + 0x114, &k, 4);
 }
 
+static int main_story(void);
+
 // With the letterbox off, an element anchored exactly top-left (the life gauge's sprites, and effects) moves up by
 // g_hud_raise layout units. The HUD sits at fixed layout positions chosen for 16:9 with the bars (a bar is 104 units
-// there), so the amount is fixed in the layout, scaled to the screen like everything else.
+// there), so the amount is fixed in the layout, scaled to the screen like everything else. With position=bottom_right,
+// in the main story, the same elements are shifted to the bottom right and anchored there, the raise then moving them
+// down, and the inventory's key and gel counts move up out of their way.
 __attribute__((used)) void hud_calc(void *calc, uint32_t flags, const float *in, float *out, void *element, int kind,
                                     void *frame) {
     o_calc(calc, flags, in, out);
@@ -449,16 +486,35 @@ __attribute__((used)) void hud_calc(void *calc, uint32_t flags, const float *in,
     }
     int letterbox = g_letterbox ? *g_letterbox : 1;
     if (kind != 0 && g_scope_bars_off) scope_fill(element, letterbox);
-    float raise = 0.0f;
+    float raise = 0.0f, s = ((const float *)calc)[2];
+    int moved = 0;
     int bars_up = g_scoped && !g_scope_bars_off;  // the scope's bars are showing: the HUD goes back under them
-    if (letterbox == 0 && !bars_up && g_hud_raise > 0.0f && (flags & 0x10f) == 0x2 && (flags & 0x2f0) == 0x20) {
+    float lift = letterbox == 0 && !bars_up ? g_hud_raise : 0.0f;
+    uint32_t x = flags & 0x10f, y = flags & 0x2f0;
+    if (x == 0x2 && y == 0x20 && (lift > 0.0f || g_hud_corner)) {
         char file[96];
         if (kind != 0 || (swf_name(frame, file, sizeof file), is_hud_swf(file))) {
-            raise = g_hud_raise * ((const float *)calc)[2];
-            out[1] -= raise;
+            if (g_hud_corner && main_story()) {
+                float at[2] = {in[0] + HUD_DX, in[1] + HUD_DY + lift};
+                o_calc(calc, (flags & ~0x22u) | 0x44u, at, out);
+                moved = 1;
+            } else if (lift > 0.0f) {
+                raise = lift * s;
+                out[1] -= raise;
+            }
+        }
+    } else if (g_hud_corner && kind == 0 && x == 0x4 && y == 0x40) {
+        char file[96], name[32];
+        swf_name(frame, file, sizeof file);
+        int counts = !strcmp(file, INVENTORY_SWF), prompt = !strncmp(file, SUBTITLE_SWF, sizeof SUBTITLE_SWF - 1);
+        if ((counts || prompt) &&
+            (element_name(element, 0, name, sizeof name), !strcmp(name, counts ? INVENTORY_COUNTS : PROMPT)) &&
+            main_story()) {
+            out[1] += (counts ? -COUNTS_UP : PROMPT_DOWN) * s;
+            moved = counts ? 2 : 3;
         }
     }
-    if (g_loglevel >= 1) note_ui(calc, flags, in, out, element, kind, frame, letterbox, raise);
+    if (g_loglevel >= 1) note_ui(calc, flags, in, out, element, kind, frame, letterbox, raise, moved);
 }
 
 // The game's forced letterbox: once a frame its update (RVA 0x20fdc0) calls RVA 0x20ff10, which, with the letterbox
@@ -544,17 +600,39 @@ static int ini_stamina(const wchar_t *path) {
     return 1;
 }
 
-// 1 if the newer version's table applies now, 0 if not, -1 if the game object can't be checked.
-static int stamina_wanted(int *difficulty, int *type) {
+static int g_game_fns;  // the game's difficulty and game-type functions are the expected ones
+
+// The difficulty and the game type (0 the main story), from the game's own functions; 0 if they can't be called.
+static int game_state(int *difficulty, int *type) {
     uint8_t *game = NULL, *vt = NULL;
     void *fd = NULL, *ft = NULL;
     *difficulty = *type = -1;
-    if (!rd(g_base + RVA_GAME, &game, 8) || !game || !rd(game, &vt, 8) || vt != g_base + RVA_GAME_VTABLE) return -1;
-    if (!rd(vt + 8 * SLOT_DIFFICULTY, &fd, 8) || !rd(vt + 8 * SLOT_GAME_TYPE, &ft, 8)) return -1;
-    if (fd != (void *)(g_base + RVA_DIFFICULTY) || ft != (void *)(g_base + RVA_GAME_TYPE)) return -1;
+    if (!g_game_fns) return 0;
+    if (!rd(g_base + RVA_GAME, &game, 8) || !game || !rd(game, &vt, 8) || vt != g_base + RVA_GAME_VTABLE) return 0;
+    if (!rd(vt + 8 * SLOT_DIFFICULTY, &fd, 8) || !rd(vt + 8 * SLOT_GAME_TYPE, &ft, 8)) return 0;
+    if (fd != (void *)(g_base + RVA_DIFFICULTY) || ft != (void *)(g_base + RVA_GAME_TYPE)) return 0;
     *type = ((game_int_fn)ft)(game);
     *difficulty = ((game_int_fn)fd)(game);
+    return 1;
+}
+
+// 1 if the newer version's table applies now, 0 if not, -1 if the game object can't be checked.
+static int stamina_wanted(int *difficulty, int *type) {
+    if (!game_state(difficulty, type)) return -1;
     return *type == 0 && (g_stamina == 2 || *difficulty <= 1);
+}
+
+// 1 in the main story (not a DLC, which has its own HUD), asked of the game at most once a second.
+static volatile int g_main_story;
+static volatile ULONGLONG g_main_story_at;
+static int main_story(void) {
+    ULONGLONG now = GetTickCount64();
+    if (!g_main_story_at || now - g_main_story_at >= 1000) {
+        int difficulty, type;
+        g_main_story = game_state(&difficulty, &type) && type == 0;
+        g_main_story_at = now ? now : 1;
+    }
+    return g_main_story;
 }
 
 __attribute__((used)) float h_stamina_add(uint8_t *player) {
@@ -696,6 +774,11 @@ static DWORD WINAPI worker(LPVOID unused) {
     g_hud_raise = ini_float(L"hud", L"raise", g_hud_raise, path);
     if (!(g_hud_raise >= 0.0f)) g_hud_raise = 0.0f;
     if (g_hud_raise > 360.0f) g_hud_raise = 360.0f;
+    {
+        wchar_t v[32];
+        GetPrivateProfileStringW(L"hud", L"position", L"", v, 32, path);
+        g_hud_corner = !_wcsicmp(v, L"bottom_right");
+    }
     g_fullscreen_scope = GetPrivateProfileIntW(L"hud", L"fullscreen_scope", g_fullscreen_scope, path) != 0;
     g_stamina = ini_stamina(path);
     g_loglevel = GetPrivateProfileIntW(L"main", L"log", 1, path);
@@ -707,9 +790,10 @@ static DWORD WINAPI worker(LPVOID unused) {
     uint8_t *base = (uint8_t *)GetModuleHandleW(NULL);
     uint32_t ts = *(uint32_t *)(base + *(uint32_t *)(base + 0x3c) + 8);
     log_line(1,
-             "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud raise=%.1f "
+             "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud raise=%.1f position=%s "
              "fullscreen_scope=%d stamina extra_base=%s log=%d",
-             VERSION, ts, g_fov, g_aim_fov, g_aim_distance, g_hud_raise, g_fullscreen_scope, STAMINA_NAMES[g_stamina],
+             VERSION, ts, g_fov, g_aim_fov, g_aim_distance, g_hud_raise, g_hud_corner ? "bottom_right" : "top_left",
+             g_fullscreen_scope, STAMINA_NAMES[g_stamina],
              g_loglevel);
     if (ts != EXPECT_TIMESTAMP) {
         log_line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
@@ -751,6 +835,8 @@ static DWORD WINAPI worker(LPVOID unused) {
         }
     }
     g_base = base;
+    g_game_fns = stamina_code_matches(base);  // before the stamina call is redirected
+    if (g_hud_corner && !g_game_fns) log_line(1, "game code differs from the supported version; HUD stays top left");
     if (g_stamina) {
         if (!stamina_code_matches(base)) {
             log_line(1, "stamina code differs from the supported version; stamina as the game has it");
@@ -761,7 +847,7 @@ static DWORD WINAPI worker(LPVOID unused) {
                            : "couldn't redirect the stamina call; stamina as the game has it");
         }
     }
-    if (g_hud_raise > 0.0f) {
+    if (g_hud_raise > 0.0f || g_hud_corner) {
         if (!hud_code_matches(base)) {
             log_line(1, "UI code differs from the supported version; HUD unchanged");
         } else {
@@ -770,8 +856,10 @@ static DWORD WINAPI worker(LPVOID unused) {
             ok = ok && redirect_call(base + RVA_UI_FX1, (void *)hud_stub_fx1);
             ok = ok && redirect_call(base + RVA_UI_FX2, (void *)hud_stub_fx2);
             ok = ok && redirect_call(base + RVA_UI_FX3, (void *)hud_stub_fx3);
-            if (!ok) g_hud_raise = 0.0f;  // all four or none: the HUD's parts must move together
-            log_line(1, ok ? "HUD raise on" : "couldn't redirect the UI calls; HUD unchanged");
+            if (!ok) g_hud_raise = 0.0f, g_hud_corner = 0;  // all four or none: the HUD's parts must move together
+            log_line(1, !ok              ? "couldn't redirect the UI calls; HUD unchanged"
+                        : g_hud_corner ? "HUD in the bottom right"
+                                       : "HUD raise on");
         }
     }
     return 0;

@@ -58,6 +58,16 @@ static void mode(const char *name, float fov, float dist, float want_fov, float 
 // HUD: a stand-in for Calc that places like the game's for a top-left element (in * scale), and a way to call a
 // stub as the game does: Calc's four arguments in rcx, rdx, r8 and r9, and the element in rbx, rsi, rdi and r14.
 static void *g_calc_seen;
+static uint32_t g_calc_flags;
+// Calc as the game's places a left or right, top or bottom anchored point (see hud_calc).
+static void fake_calc_anchored(void *calc, uint32_t flags, const float *in, float *out) {
+    const float *c = calc;
+    float s = c[2];
+    g_calc_flags = flags;
+    out[0] = flags & 0x4 ? c[0] - (1280 - in[0]) * s + c[3] : in[0] * s - c[3];
+    out[1] = flags & 0x40 ? c[1] - (720 - in[1]) * s + c[4] : in[1] * s - c[4];
+    out[2] = out[3] = s;
+}
 static void fake_calc(void *calc, uint32_t flags, const float *in, float *out) {
     (void)flags;
     g_calc_seen = calc;
@@ -446,6 +456,7 @@ int main(int argc, char **argv) {
         memcpy(player + PLAYER_UPGRADES, &dp, 8);
         memcpy(decl + DECL_STAMINA_LIST, &tp, 8);
         g_base = base;
+        g_game_fns = 1;
         o_stamina_add = stamina_add_stand_in;
         struct {
             const char *what;
@@ -519,6 +530,93 @@ int main(int argc, char **argv) {
             check(ini_stamina(path) == values[k].want, what);
         }
         DeleteFileW(path);
+
+        // The HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's
+        // far corner lands as far from the bottom and right edges as the game puts its near corner from the top and
+        // left. The game functions say main story (type 0) or a DLC (3).
+        static float k4[7] = {3840, 2160, 3, 38.4f, 0, 0, 0};
+        static struct {
+            const char *name;
+        } swf_inv = {INVENTORY_SWF}, swf_other = {"swf/make_bolt/make_bolt.swf"}, swf_sub = {"swf/subtitles/subtitle_fr.swf"};
+        static uint8_t frame_inv[RENDER_THIS + 8], frame_other[RENDER_THIS + 8], frame_sub[RENDER_THIS + 8],
+            counts[0x40], counts_inst[0x68];
+        void *q = &swf_inv;
+        memcpy(frame_inv + RENDER_THIS, &q, 8);
+        q = &swf_sub;
+        memcpy(frame_sub + RENDER_THIS, &q, 8);
+        q = &swf_other;
+        memcpy(frame_other + RENDER_THIS, &q, 8);
+        q = counts_inst;
+        memcpy(counts + 0x38, &q, 8);
+        const char *counts_name = INVENTORY_COUNTS;
+        memcpy(counts_inst + 0x60, &counts_name, 8);
+        o_calc = fake_calc_anchored;
+        g_game_fns = 1;
+        memcpy(base + RVA_GAME, &gp, 8);
+        fx_named("_2d/inventory/match_icon");
+        float left = HUD_BLOCK_X * 3 - 38.4f;  // the game's margins: 159 px from the left
+        float nudge = HUD_NUDGE * 3;            // set by eye: further from the right edge, nearer the bottom
+        struct {
+            const char *what;
+            int corner, type, letterbox, scoped, kind;
+            void *frame, *element;
+            uint32_t flags;
+            float in_x, in_y, want_x, want_y;
+            uint32_t want_flags;
+        } hud[] = {
+            {"bottom right: the gauge's far corner, raise 62 pushing it down", 1, 0, 0, 0, 0, g_frame_hud, counts, 0x22,
+             HUD_BLOCK_X + HUD_BLOCK_W, HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge,
+             2160 - (HUD_BLOCK_Y - 62) * 3 + nudge, 0x44},
+            {"bottom right: an effect's near corner", 1, 0, 0, 0, 2, NULL, g_fx, 0x22, HUD_BLOCK_X, HUD_BLOCK_Y,
+             3840 - left - HUD_BLOCK_W * 3 - nudge, 2160 - (HUD_BLOCK_Y - 62 + HUD_BLOCK_H) * 3 + nudge, 0x44},
+            {"bottom right, letterbox on: no raise", 1, 0, 1, 0, 0, g_frame_hud, counts, 0x22, HUD_BLOCK_X + HUD_BLOCK_W,
+             HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge, 2160 - HUD_BLOCK_Y * 3 + nudge, 0x44},
+            {"bottom right, scoped with the game's bars: no raise", 1, 0, 0, 1, 2, NULL, g_fx, 0x22,
+             HUD_BLOCK_X + HUD_BLOCK_W, HUD_BLOCK_Y + HUD_BLOCK_H, 3840 - left - nudge, 2160 - HUD_BLOCK_Y * 3 + nudge,
+             0x44},
+            {"bottom right in a DLC: top left, raised", 1, 3, 0, 0, 0, g_frame_hud, counts, 0x22, 100, 50, 300 - 38.4f,
+             150 - 186, 0x22},
+            {"top left: raised", 0, 0, 0, 0, 2, NULL, g_fx, 0x22, 100, 50, 300 - 38.4f, 150 - 186, 0x22},
+            {"bottom right: another SWF's top-left sprite stays", 1, 0, 0, 0, 0, g_frame_pause, counts, 0x22, 100, 50,
+             300 - 38.4f, 150, 0x22},
+            {"bottom right: the inventory's counts move up 46", 1, 0, 0, 0, 0, frame_inv, counts, 0x44, 770, 630,
+             3840 - 510 * 3 + 38.4f, 2160 - 90 * 3 - 46 * 3, 0x44},
+            {"bottom right: the subtitles' prompt moves down 30", 1, 0, 0, 0, 0, frame_sub, counts, 0x44, 770, 641,
+             3840 - 510 * 3 + 38.4f, 2160 - 79 * 3 + 30 * 3, 0x44},
+            {"bottom right: another SWF's bottom-right sprite stays", 1, 0, 0, 0, 0, frame_other, counts, 0x44, 770,
+             630, 3840 - 510 * 3 + 38.4f, 2160 - 90 * 3, 0x44},
+            {"bottom right: the inventory's top-right sprite stays", 1, 0, 0, 0, 0, frame_inv, counts, 0x24, 648, 391,
+             3840 - (1280 - 648) * 3 + 38.4f, 391 * 3, 0x24},
+            {"top left: the inventory's counts stay", 0, 0, 0, 0, 0, frame_inv, counts, 0x44, 770, 630,
+             3840 - 510 * 3 + 38.4f, 2160 - 90 * 3, 0x44},
+            {"bottom right in a DLC: the inventory's counts stay", 1, 3, 0, 0, 0, frame_inv, counts, 0x44, 770, 630,
+             3840 - 510 * 3 + 38.4f, 2160 - 90 * 3, 0x44},
+        };
+        for (size_t k = 0; k < sizeof hud / sizeof hud[0]; k++) {
+            g_hud_corner = hud[k].corner, g_hud_raise = 62, g_test_letterbox = hud[k].letterbox;
+            g_scoped = hud[k].scoped, g_scope_bars_off = 0;
+            uint8_t ret[6] = {0xb8, 0, 0, 0, 0, 0xc3};
+            memcpy(ret + 1, &hud[k].type, 4);
+            memcpy(base + RVA_GAME_TYPE, ret, 6);
+            FlushInstructionCache(GetCurrentProcess(), base, size);
+            g_main_story_at = 0;
+            float in[2] = {hud[k].in_x, hud[k].in_y}, out[4] = {0};
+            hud_calc(k4, hud[k].flags, in, out, hud[k].element, hud[k].kind, hud[k].frame);
+            char what[200];
+            snprintf(what, sizeof what, "%s: %.1f,%.1f (want %.1f,%.1f), flags %#x", hud[k].what, out[0], out[1],
+                     hud[k].want_x, hud[k].want_y, g_calc_flags);
+            check(close_to(out[0], hud[k].want_x) && close_to(out[1], hud[k].want_y) &&
+                      g_calc_flags == hud[k].want_flags && in[0] == hud[k].in_x && in[1] == hud[k].in_y,
+                  what);
+        }
+        {
+            g_hud_corner = 1, g_game_fns = 0, g_main_story_at = 0, g_test_letterbox = 0, g_scoped = 0;
+            float in[2] = {100, 50}, out[4];
+            hud_calc(k4, 0x22, in, out, counts, 0, g_frame_hud);
+            check(close_to(out[1], 150 - 186) && g_calc_flags == 0x22,
+                  "bottom right, the game's functions unchecked: top left, raised");
+        }
+        g_hud_corner = 0, g_game_fns = 0, g_main_story_at = 0, o_calc = fake_calc;
     }
 
     // The real code, from a memory image of the running game.

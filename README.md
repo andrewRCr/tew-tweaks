@@ -1,13 +1,15 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.4 has four. The first three are for playing with the
-letterbox off:
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
 
 - **Field of view.** With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming
   a gun with the camera pulled in to 10 units from the character, so the character's head and body can leave the
   screen. The game's own `g_fov` setting changes nothing. The mod widens it, with its own setting while aiming.
 - **The player HUD's height.** The health and stamina bars, matches and ammo sit where the game places them for the
   letterbox, well below the top of the screen. With the letterbox off, the mod moves them up.
+- **The player HUD in the bottom right,** as a setting. The HUD keeps its layout and sits about as far from the bottom
+  and right edges as the game puts it from the top and left. The inventory's key and gel counts move up, and the rifle
+  scope's zoom prompt moves down, to make room. The DLCs keep their own HUD where it is.
 - **A full-screen rifle scope.** With the letterbox off the game still puts its bars up while you look through the
   rifle's scope. The mod leaves them off and enlarges the scope's image to fill the screen.
 - **Stamina as the game's newer PC version has it.** The newer PC version (checked against the Microsoft Store's,
@@ -24,7 +26,8 @@ letterbox off:
 | `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim moves with it in proportion, up to this view |
 | `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera move with it in proportion, up to the standard view |
 | `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
-| `raise`        | 62      | 0        | `[hud]`: with the letterbox off, moves the top-left HUD up by this much, in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
+| `raise`        | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD up (down at `bottom_right`) by this much, in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
+| `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
 | `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI and the scope's timing |
@@ -70,6 +73,14 @@ the letterbox off, a flag in the effect's definition that scales its height by 1
 bars at 16:9), and it sets the flag only for its damage overlays. The DLL sets it on the scope's effect and scales
 the effect's width and the positions of its pieces (the black fill beside the circle sits at a fixed point) by the
 same factor, so the circle stays round and fills the screen's height.
+
+The placement function keeps every position in the same 1280x720 layout whatever the anchor; the anchor only decides
+which edge of the screen takes up any extra width or height. To put the HUD in the bottom right, the DLL shifts each of
+its pieces by the same amount in the layout and anchors them there, so the HUD keeps its layout and sits about as far
+from the bottom and right edges as the game puts it from the top and left (set by eye in game: a little further from
+the right edge and nearer the bottom). The inventory's key and gel counts and the rifle scope's zoom prompt, which sit
+in that corner, move up and down out of its way. The DLCs have their own HUD; the DLL asks the game whether one is
+loaded and leaves it alone.
 
 How long you can sprint comes from the game's stamina upgrade table, which gives the seconds each upgrade level adds:
 the sprint runs at full speed for 3 s plus that many, and lasts 5 s plus 1.25 times that many. The newer PC version's
@@ -131,3 +142,12 @@ The test ini is `fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`.
   from empty): the values the newer version's table gives. It felt right in play. These were measured with an earlier
   0.4 build whose setting took numbers; this build differs only in how it reads the setting and in its log text, and
   its log at `all` showed the same table set as the level loaded.
+- 2026-11-29, 0.5 outside the game, under Wine proton-11.0-3: `patch_test` passed all 140 checks, including the code
+  checks against the game's code; `load_test` passed.
+- 2026-11-29, 0.5 in game (3840x2160, letterbox off), with `position=bottom_right`: the health gauge, matches, weapon
+  and ammo moved to the bottom-right corner together, and the log showed the crossbow's bolt icon and its change
+  prompt moving with them. While sprinting the stamina gauge stayed clear of the screen's edges. In the inventory the
+  key and gel counts sat above the HUD, and in the rifle scope the zoom prompt sat below the health gauge's end. The
+  pause screen hides the HUD as before. The position was set by eye in the running game with an earlier 0.5 build
+  whose values could be changed live; this build has those values built in, and its log and a screenshot showed the
+  HUD where they put it. Not tried in the DLCs.
