@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// settings.cpp: reading TEW_Tweaks.ini.
+// settings.cpp: reading TEW_Tweaks.ini
+
 #include "settings.hpp"
 
 #include "modkit/ini.hpp"
@@ -20,7 +21,7 @@ Settings read_settings(const wchar_t *path) {
     if (s.hud_toward_edge > 360.0f) s.hud_toward_edge = 360.0f;
     s.hud_position = get_choice(path, L"hud", L"position", positions, 2, 0);
     s.fullscreen_scope = get_int(path, L"hud", L"fullscreen_scope", s.fullscreen_scope) != 0;
-    // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival.
+    // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival
     s.stamina = get_choice(path, L"stamina", L"extra_base", stamina, 3, 1);
     s.grab_drain_30fps = get_int(path, L"fixes", L"grab_drain_30fps", s.grab_drain_30fps) != 0;
     s.trigger_buffer_ms = get_int(path, L"gunplay", L"trigger_buffer_ms", s.trigger_buffer_ms);

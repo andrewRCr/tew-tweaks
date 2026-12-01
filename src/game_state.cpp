@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// game_state.cpp: the game's difficulty and game type, through idGameLocal's own functions (see game.hpp).
+// game_state.cpp: the game's difficulty and game type, through idGameLocal's own functions (see game.hpp)
+
 #include "game_state.hpp"
 
 #define WIN32_LEAN_AND_MEAN

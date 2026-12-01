@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// game.cpp: the checks that the running game holds the code the mod patches (see game.hpp).
+// game.cpp: the checks that the running game holds the code the mod patches (see game.hpp)
+
 #include "game.hpp"
 
 #include "modkit/check.hpp"
@@ -50,7 +51,7 @@ bool skill_code_matches(const uint8_t *base) {
     return modkit::bytes_at(base, RVA_SKILL_FMT, (const uint8_t *)SKILL_FMT, sizeof SKILL_FMT);
 }
 
-// The game time's slot, jump and timer, so the time is the 64-bit microseconds at GAME_TIME_US.
+// the game time's slot, jump and timer, so the time is the 64-bit microseconds at GAME_TIME_US
 static bool game_time_matches_at(const uint8_t *base, uint64_t loaded_at) {
     uint64_t slot;
     uint32_t to;

@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: MIT
 
-// stamina.cpp: stamina, and the upgrade screen's sprint times.
+// stamina.cpp: stamina, and the upgrade screen's sprint times
 //
-// The player's sprint setup (game.hpp has its address; seen in game running once as a level loads) sets the sprint's
+// the player's sprint setup (game.hpp has its address; it runs once as a level loads) sets the sprint's
 // full-speed time to pm_sprintFullSpeedTime (3 s) plus the stamina upgrade's added seconds, and its total to
-// pm_sprintMaxTime (5 s) plus 1.25 times them. The added seconds come from the upgrade table the game loads
-// (player/upgradesettingbase: 0, 1, 3, 5, 7 for levels 1 to 5), read through one small function. The game's newer PC
+// pm_sprintMaxTime (5 s) plus 1.25 times them. the added seconds come from the upgrade table the game loads
+// (player/upgradesettingbase: 0, 1, 3, 5, 7 for levels 1 to 5), read through one small function. the game's newer PC
 // version (read from the Microsoft Store's, 1.4.0.0) has the same table, setup and settings, and one change: in one of
 // the player's functions (its vtable slot 229), in the main story (not a DLC) and on Casual or Survival, and with a new
 // setting of its own on (g_difficulty_super_easy, on by default), it writes 2, 3, 5, 7, 9 over the loaded table, so
-// every level sprints 2 s longer at full speed (5 s before any upgrade) and has 2.5 s more stamina in all. Here the
+// every level sprints 2 s longer at full speed (5 s before any upgrade) and has 2.5 s more stamina in all. here the
 // setup's call to that function is redirected: before the game reads the table, the table is set to the one the current
 // game calls for, by the same checks (the game's own difficulty and game-type functions), and set back when they no
 // longer hold, since the loaded table outlives a change of difficulty.
 //
-// The upgrade screen. Its sprint times are text in the game's language files ("3.0s" for level 1 and so on, under
+// the upgrade screen. its sprint times are text in the game's language files ("3.0s" for level 1 and so on, under
 // "#str_skillmenu_text_ability_stamina_lv1_value"), not worked out from the table, so on their own they keep the old
-// times. The newer version adds a second set of entries, 2 s more and each language writing the number its own way
-// (5.0s, 6.0s, 8.0s, 10.0s, 12.0s+ in English), and uses them while its table applies. The menu asks one function
+// times. the newer version adds a second set of entries, 2 s more and each language writing the number its own way
+// (5.0s, 6.0s, 8.0s, 10.0s, 12.0s+ in English), and uses them while its table applies. the menu asks one function
 // for each entry's key and hands the key to its Flash UI, which shows the text a key names and any other text as it
-// is. That function is wrapped: while the newer table is set, the stamina levels' time keys are answered with the
+// is. that function is wrapped: while the newer table is set, the stamina levels' time keys are answered with the
 // newer version's text for the game's language (sys_lang).
+
 #include "stamina.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -50,13 +51,13 @@ static skill_key_fn o_skill_key;
 static volatile bool g_newer;  // the loaded table is the newer version's, as last seen by the sprint setup
 static char g_text[5][24];
 
-// The newer version's table applies: in the main story, on Casual or Survival, or on every difficulty with
-// extra_base=all (setting 2). Off (setting 0) is never asked.
+// the newer version's table applies: in the main story, on Casual or Survival, or on every difficulty with
+// extra_base=all (setting 2). off (setting 0) is never asked.
 static bool wanted(int difficulty, int type, int setting) {
     return type == 0 && (setting == 2 || difficulty <= 1);
 }
 
-// 1 if the newer version's table applies now, 0 if not, -1 if the game can't be asked.
+// 1 if the newer version's table applies now, 0 if not, -1 if the game can't be asked
 static int wanted_now(int *difficulty, int *type) {
     if (!game_state::read(difficulty, type)) return -1;
     return wanted(*difficulty, *type, g_setting);
@@ -93,8 +94,8 @@ static float h_stamina_add(uint8_t *player) {
     return o_stamina_add(player);
 }
 
-// The newer version's sprint time for upgrade level 1 to 5 as its text in a language has it; nullptr for any other
-// language or level.
+// the newer version's sprint time for upgrade level 1 to 5 as its text in a language has it; nullptr for any other
+// language or level
 static const char *stamina_text(int level, const char *lang, char *out, size_t size) {
     static const int secs[5] = {5, 6, 8, 10, 12};
     const char *fmt = nullptr;

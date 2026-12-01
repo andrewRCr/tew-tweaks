@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: MIT
 
-// hud.cpp: the player HUD and the rifle scope.
+// hud.cpp: the player HUD and the rifle scope
 //
-// Every piece of UI is laid out in a 1280x720 frame and placed on screen by one function,
+// every piece of UI is laid out in a 1280x720 frame and placed on screen by one function,
 // tngUI::uiAlignCalculator::Calc (this, flags, in xy, out {x, y, scale x, scale y}), which anchors it to an edge or
-// the centre: x flags 0x1 centre, 0x2 left, 0x4 right; y flags 0x10 centre, 0x20 top, 0x40 bottom. The UI was laid
+// the centre: x flags 0x1 centre, 0x2 left, 0x4 right; y flags 0x10 centre, 0x20 top, 0x40 bottom. the UI was laid
 // out for the letterbox, so with it off the top-left HUD (health, stamina, matches, ammo) sits a bar's height lower
 // than it would against the screen's top. Calc has four callers that matter: idSWF's sprite render, which anchors a
-// sprite named "..._topLeft" and so on, and three in tngUIEffect, which use the effect's own alignment. Each call is
+// sprite named "..._topLeft" and so on, and three in tngUIEffect, which use the effect's own alignment. each call is
 // redirected through a stub that also passes the element (the sprite record or the effect, kept in a callee-saved
 // register at each site), and when the letterbox is off the HUD's elements anchored exactly top-left are raised.
 //
 // Calc keeps every position in the same 1280x720 layout whatever the anchor: left and top place it at in * scale less
 // the safe margin, right and bottom at the screen's width or height less (1280 or 720 - in) * scale plus the margin,
-// so an anchor only says which edge takes up any extra width or height. The HUD can therefore be moved to the bottom
+// so an anchor only says which edge takes up any extra width or height. the HUD can therefore be moved to the bottom
 // right as one block, keeping its arrangement: its pieces are shifted by the same layout amount and anchored bottom
 // right, so it sits as far from the bottom and right edges as the game puts it from the top and left.
+
 #include "hud.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -33,10 +34,10 @@
 namespace tew::hud {
 
 constexpr float LETTERBOX_ASPECT = 2.5f;  // r_forceAspectRatio while the letterbox is on
-// The HUD's block as the game places it, in layout units: its left edge, its top before any raise, its width and its
-// height to the health gauge's end (measured in game 2026-11-29 at 3840x2160 with the letterbox off, from the match
+// the HUD's block as the game places it, in layout units: its left edge, its top before any raise, its width and its
+// height to the health gauge's end (measured in game at 3840x2160 with the letterbox off, from the match
 // icon's flame to the health gauge's end and the weapon's ammo count; the stamina gauge shows below it while
-// sprinting, and the health gauge grows with upgrades inside the same circle).
+// sprinting, and the health gauge grows with upgrades inside the same circle)
 constexpr float HUD_BLOCK_X = 65.8f;
 constexpr float HUD_BLOCK_Y = 111.33f;
 constexpr float HUD_BLOCK_W = 115.67f;
@@ -45,20 +46,20 @@ constexpr float HUD_BLOCK_H = 121.67f;
 #define INVENTORY_COUNTS "_bottomRight"  // the inventory's key and gel counts, on the right
 #define SUBTITLE_SWF "swf/subtitles/subtitle_"
 #define PROMPT "_bottomRight"  // the subtitles' bottom-right prompt (the rifle scope's zoom)
-// In layout units: the HUD's shift to the bottom right, with the game's top-left margins and then, set by eye in game
-// (2026-11-29), HUD_NUDGE further from the right edge and nearer the bottom; the inventory's counts moved up clear of
-// it; the prompt moved down clear of it.
+// in layout units: the HUD's shift to the bottom right, with the game's top-left margins and then, set by eye,
+// HUD_NUDGE further from the right edge and nearer the bottom; the inventory's counts moved up clear of it; the prompt
+// moved down clear of it
 constexpr float HUD_NUDGE = 8.0f;
 constexpr float HUD_DX = 1280.0f - 2 * HUD_BLOCK_X - HUD_BLOCK_W - HUD_NUDGE;
 constexpr float HUD_DY = 720.0f - 2 * HUD_BLOCK_Y - HUD_BLOCK_H + HUD_NUDGE;
 constexpr float COUNTS_UP = 46.0f;
 constexpr float PROMPT_DOWN = 30.0f;
-// The partner's health gauge, shown while a partner travels with the player: a SWF of its own, anchored top-left like
-// the HUD's, which the game puts directly under the HUD's block, aligned with its left edge. Its top and its ring's
-// height in layout units, unraised (measured in game 2026-11-30 at 3840x2160 with the letterbox off, from a circle
-// fitted to its ring's arc; with it whole on screen, both within 2 pixels). In the bottom right it goes above the
+// the partner's health gauge, shown while a partner travels with the player: a SWF of its own, anchored top-left like
+// the HUD's, which the game puts directly under the HUD's block, aligned with its left edge. its top and its ring's
+// height in layout units, unraised (measured in game at 3840x2160 with the letterbox off, from a circle
+// fitted to its ring's arc; with it whole on screen, both within 2 pixels). in the bottom right it goes above the
 // block, so the two stack from the corner as the game stacks them from the top-left one: the game's gap, plus
-// PARTNER_ROOM (set by eye in game 2026-11-30), as there the match icon sits straight under it.
+// PARTNER_ROOM (set by eye), as there the match icon sits straight under it.
 #define PARTNER_SWF "life_gauge_npc"
 constexpr float PARTNER_TOP = 244.6f;
 constexpr float PARTNER_H = 76.5f;
@@ -68,13 +69,13 @@ constexpr float PARTNER_DY = HUD_DY - HUD_BLOCK_H - 2 * PARTNER_GAP - PARTNER_RO
 constexpr ULONGLONG SCOPE_WINDOW_MS = 1000;
 constexpr ULONGLONG SCOPE_DRAWN_MS = 100;
 constexpr ULONGLONG SCOPE_START_MS = 250;
-// The scope image is drawn for the letterboxed frame and stops where the bars were. The game has its own stretch for UI
+// the scope image is drawn for the letterboxed frame and stops where the bars were. the game has its own stretch for UI
 // drawn with the letterbox off: a decl flag (tngDeclParticle +0xc1 bit 1, which it sets only for `_2d/damage...`) makes
 // the particle code scale its height by 1.40625 (720 / 512: the screen over the space between 16:9's bars) while no
-// bars are drawn (game.hpp has where). The mod sets that flag on the scope's decl and the same scale on the width (the
+// bars are drawn (game.hpp has where). the mod sets that flag on the scope's decl and the same scale on the width (the
 // effect's render model +0x114; the model's x, y, z scale is at +0x110), so the circle stays round and fills the
 // screen's height.
-// Its pieces grow from where they sit, which for most is the layout's centre (640, 360); the side fills sit at
+// its pieces grow from where they sit, which for most is the layout's centre (640, 360); the side fills sit at
 // fixed points beside the circle (x 362 and 918), so they are moved out by the same factor while it is stretched
 // (tngParticleStage +0 -> tngPrt_t +0x60 -> tngPrtUi_t +0: positions 1-3, x and y as shorts).
 #define SCOPE_DECL "_2d/sighting/sniper"
@@ -105,8 +106,8 @@ extern "C" void hud_stub_sprite(void);
 extern "C" void hud_stub_fx1(void);
 extern "C" void hud_stub_fx2(void);
 extern "C" void hud_stub_fx3(void);
-// Each stub: hud_calc(calc, flags, in, out, element, kind, frame), with Calc's own four arguments untouched; frame
-// is the caller's rbp (the sprite render's frame pointer, used to find the SWF being drawn).
+// each stub: hud_calc(calc, flags, in, out, element, kind, frame), with Calc's own four arguments untouched; frame
+// is the caller's rbp (the sprite render's frame pointer, used to find the SWF being drawn)
 #define HUD_STUB(name, reg, kind)                                                                                    \
     ".globl " #name "\n.def " #name "; .scl 2; .type 32; .endef\n.seh_proc " #name "\n" #name ":\n"                 \
     "  subq $0x38, %rsp\n  .seh_stackalloc 0x38\n  .seh_endprologue\n  movq %" #reg ", 0x20(%rsp)\n"               \
@@ -115,7 +116,7 @@ extern "C" void hud_stub_fx3(void);
 __asm__(".text\n" HUD_STUB(hud_stub_sprite, rsi, 0) HUD_STUB(hud_stub_fx1, r14, 1) HUD_STUB(hud_stub_fx2, rdi, 2)
             HUD_STUB(hud_stub_fx3, rbx, 3));
 
-// One letterbox bar's height in Calc's output units (the layout window is +0 width, +4 height).
+// one letterbox bar's height in Calc's output units (the layout window is +0 width, +4 height)
 static float letterbox_bar(const float *calc) {
     float bar = (calc[1] - calc[0] / LETTERBOX_ASPECT) * 0.5f;
     return bar > 0.0f ? bar : 0.0f;
@@ -129,7 +130,7 @@ static void swf_name(void *frame, char *out, size_t size) {
         snprintf(out, size, "?");
 }
 
-// name holds want (lower case), in any case.
+// name holds want (lower case), in any case
 static bool has(const char *name, const char *want) {
     for (const char *c = name; *c; c++) {
         size_t i = 0;
@@ -139,9 +140,9 @@ static bool has(const char *name, const char *want) {
     return false;
 }
 
-// The player HUD's SWF, the health and stamina bars: "swf/life_gauge/life_gauge.swf" (measured in game 2026-11-29),
-// and the partner's, "swf/life_gauge/life_gauge_npc.swf" (2026-11-30). Other SWFs anchor sprites top-left too (the
-// pause menu's title and chapter name, the loading screen) and stay put.
+// the player HUD's SWF, the health and stamina bars: "swf/life_gauge/life_gauge.swf", and the partner's,
+// "swf/life_gauge/life_gauge_npc.swf". other SWFs anchor sprites top-left too (the pause menu's title and chapter name,
+// the loading screen) and stay put.
 static bool is_hud_swf(const char *name) { return has(name, "life_gauge"); }
 
 static void element_name(void *element, int kind, char *out, size_t size) {
@@ -159,8 +160,8 @@ static void element_name(void *element, int kind, char *out, size_t size) {
     }
 }
 
-// Log the layout once per window size and letterbox state, and each element (or, at log level 1, each raised or moved
-// element) the first time it is placed.
+// log the layout once per window size and letterbox state, and each element (or, at log level 1, each raised or moved
+// element) the first time it is placed
 static void note_ui(const float *c, uint32_t flags, const float *in, const float *out, void *element, int kind,
                     void *frame, int letterbox, float raise, int moved) {
     static float lw = -1, lh = -1;
@@ -202,7 +203,7 @@ static void note_ui(const float *c, uint32_t flags, const float *in, const float
                                    : "");
 }
 
-// The scope decl's stage positions, and the game's values to put back.
+// the scope decl's stage positions, and the game's values to put back
 static void scope_find_positions(uint8_t *decl) {
     uint8_t **stages = nullptr;
     int n = 0;
@@ -219,7 +220,7 @@ static void scope_find_positions(uint8_t *decl) {
     }
 }
 
-// Each stage at the layout's centre plus its offset times k (1 puts back the game's).
+// each stage at the layout's centre plus its offset times k (1 puts back the game's)
 static void scope_place_stages(float k) {
     for (int i = 0; i < g_scope_npos; i++)
         for (int j = 0; j < 2 * g_scope_nkeys[i]; j++) {
@@ -228,15 +229,15 @@ static void scope_place_stages(float k) {
         }
 }
 
-// On the scope's effect, each time it is placed: the stretch flag on its decl (once); then, while the letterbox is
+// on the scope's effect, each time it is placed: the stretch flag on its decl (once); then, while the letterbox is
 // off and no bars are drawn (when the game's own height stretch applies), the same scale on its render model's
-// width and its stage positions, else the game's.
+// width and its stage positions, else the game's
 static void scope_fill(uint8_t *effect, int letterbox) {
     uint8_t *decl = nullptr, *model = nullptr;
     if (!modkit::read(effect + EFFECT_DECL, &decl) || !decl) return;
     void *list = nullptr;
     modkit::read(decl + DECL_STAGES, &list);
-    // A decl not seen before, or one loaded again in its place (its flag clear, or a new stage list).
+    // a decl not seen before, or one loaded again in its place (its flag clear, or a new stage list)
     if (decl != g_scope_decl || !(decl[DECL_FLAGS] & 2) || list != g_scope_stage_list) {
         char name[48];
         element_name(effect, 1, name, sizeof name);
@@ -253,12 +254,12 @@ static void scope_fill(uint8_t *effect, int letterbox) {
     memcpy(model + MODEL_SCALE_X, &k, 4);
 }
 
-// The HUD rule, for one element as Calc placed it into out. With the letterbox off, an element anchored exactly
-// top-left (the life gauge's sprites, and effects) moves up by the raise in layout units. The HUD sits at fixed
+// the HUD rule, for one element as Calc placed it into out. with the letterbox off, an element anchored exactly
+// top-left (the life gauge's sprites, and effects) moves up by the raise in layout units. the HUD sits at fixed
 // layout positions chosen for 16:9 with the bars (a bar is 104 units there), so the amount is fixed in the layout,
-// scaled to the screen like everything else. With position=bottom_right, in the main story, the same elements are
+// scaled to the screen like everything else. with position=bottom_right, in the main story, the same elements are
 // shifted to the bottom right and anchored there, the raise then moving them down, the partner's gauge goes above
-// them, and the inventory's key and gel counts move up out of their way, the scope's zoom prompt down. Returns the
+// them, and the inventory's key and gel counts move up out of their way, the scope's zoom prompt down. returns the
 // raise applied, in screen units, and in *moved what was moved (1 the HUD, 2 the counts, 3 the prompt, 4 the
 // partner's gauge).
 static float place(void *calc, uint32_t flags, const float *in, float *out, void *element, int kind, void *frame,
@@ -297,7 +298,7 @@ static float place(void *calc, uint32_t flags, const float *in, float *out, void
     return raise;
 }
 
-// Every placement through the four redirected calls: the game's Calc, then the scope's stretch and the HUD rule.
+// every placement through the four redirected calls: the game's Calc, then the scope's stretch and the HUD rule
 extern "C" __attribute__((used)) void hud_calc(void *calc, uint32_t flags, const float *in, float *out,
                                                void *element, int kind, void *frame) {
     o_calc(calc, flags, in, out);
@@ -324,12 +325,12 @@ extern "C" __attribute__((used)) void hud_calc(void *calc, uint32_t flags, const
         note_ui((const float *)calc, flags, in, out, element, kind, frame, letterbox, raise, moved);
 }
 
-// The game's forced letterbox: once a frame its update calls the force function, which, with the letterbox off, still
-// decides to show bars on the title screens and in some player states, the rifle scope among them (measured in game
-// 2026-11-29: forced on two frames after the camera enters a scope mode, off one frame after it leaves). A forcing
-// that starts while the camera is scoped, within SCOPE_WINDOW_MS of entering a scope mode, is the scope's: the hook
-// leaves the bars gone until the game stops forcing them. Any other (the title screens) is left alone, even if the
-// scope state went stale. fullscreen_scope = 0 (ini) keeps the game's bars.
+// the game's forced letterbox: once a frame its update calls the force function, which, with the letterbox off, still
+// decides to show bars on the title screens and in some player states, the rifle scope among them (forced from two
+// frames after the camera enters a scope mode until one frame after it leaves). a forcing that starts while the camera
+// is scoped, within SCOPE_WINDOW_MS of entering a scope mode, is the scope's: the hook leaves the bars gone until the
+// game stops forcing them. any other (the title screens) is left alone, even if the scope state went stale.
+// fullscreen_scope = 0 (ini) keeps the game's bars.
 static void h_lbforce(uint8_t *ctl, float now) {
     static int last = -1, game_forced, scopes;
     o_lbforce(ctl, now);
@@ -341,8 +342,8 @@ static void h_lbforce(uint8_t *ctl, float now) {
         g_lb_began = t;
     }
     game_forced = forced;
-    // Only while the scope's image is being drawn (or as a scope begins, before it is): the game keeps forcing the
-    // bars without a break from the scope into the pause screen and on to the title, and those keep their bars.
+    // only while the scope's image is being drawn (or as a scope begins, before it is): the game keeps forcing the
+    // bars without a break from the scope into the pause screen and on to the title, and those keep their bars
     bool looking = t - g_scope_drawn_at < SCOPE_DRAWN_MS || t - g_lb_began < SCOPE_START_MS;
     if (letterbox == 0 && forced && scopes && looking) {
         int gone = 2;

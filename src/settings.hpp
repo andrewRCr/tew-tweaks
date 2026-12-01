@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: MIT
 
-// settings.hpp: TEW_Tweaks.ini, read once at start-up into one struct that each feature is given.
+// settings.hpp: TEW_Tweaks.ini, read once at start-up into one struct that each feature is given
+
 #pragma once
 
 #include <wchar.h>
 
 namespace tew {
 
-/// [hud] position's names, by value.
+/// [hud] position's names, by value
 inline constexpr const char *HUD_POSITIONS[2] = {"top_left", "bottom_right"};
-/// [stamina] extra_base's names, by value.
+/// [stamina] extra_base's names, by value
 inline constexpr const char *STAMINA_NAMES[3] = {"off", "casual_survival", "all"};
 
-/// Every setting, as read from the ini; the defaults are the shipped ini's.
+/// every setting, as read from the ini; the defaults are the shipped ini's
 struct Settings {
     float fov = 78.0f;              ///< [fov] fov: the standard view, horizontal degrees; 0 = as the game has it
     float aim_fov = 68.0f;          ///< [fov] aim_fov: a gun aim, horizontal degrees; 0 = as the game has it
@@ -26,7 +27,7 @@ struct Settings {
     int log = 1;                    ///< [main] log: 0 none, 1 start-up and first uses, 2 everything
 };
 
-/// The settings in the ini at path; anything missing or unreadable keeps its default.
+/// the settings in the ini at path; anything missing or unreadable keeps its default
 Settings read_settings(const wchar_t *path);
 
 }  // namespace tew

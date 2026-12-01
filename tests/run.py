@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# run.py: build TEW_Tweaks and run every test.
+# run.py: build TEW_Tweaks and run every test
 #
 #   run.py <x86_64-w64-mingw32-clang++> [--image <EvilWithin memory image>] [--wine <wine>]
 #
-# Checks that src/modkit/ is the copy its STAMP describes; builds dinput8.dll (build.py), patch_test.exe and
+# checks that src/modkit/ is the copy its STAMP describes; builds dinput8.dll (build.py), patch_test.exe and
 # load_test.exe into build/; runs the patch test (with --image, also against the real game's code) and the load test,
-# which loads the built DLL from a folder of its own holding a test TEW_Tweaks.ini. The tests run under Wine when not
-# on Windows (wine from PATH, or --wine; WINEPREFIX as set in the environment). Exit status 0 if everything passes.
+# which loads the built DLL from a folder of its own holding a test TEW_Tweaks.ini. the tests run under Wine when not
+# on Windows (wine from PATH, or --wine; WINEPREFIX as set in the environment). exit status 0 if everything passes.
 import hashlib
 import os
 import re
@@ -22,7 +22,7 @@ TEST_INI = '[fov]\r\nfov=70\r\naim_fov=60\r\naim_distance=5\r\n[main]\r\nlog=1\r
 
 
 def modkit_copy_ok():
-    """The copy in src/modkit/ hashes to its STAMP (each file's name and contents in name order, CRLF read as LF)."""
+    """the copy in src/modkit/ hashes to its STAMP (each file's name and contents in name order, CRLF read as LF)"""
     folder = os.path.join(PROJECT, 'src', 'modkit')
     try:
         with open(os.path.join(folder, 'STAMP')) as f:

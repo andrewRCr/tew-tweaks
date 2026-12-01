@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: MIT
 
-// main.cpp: the DLL's entry points, and the start-up thread that checks the game and installs each part.
+// main.cpp: the DLL's entry points, and the start-up thread that checks the game and installs each part
 //
 // TEW_Tweaks for The Evil Within, Steam build (EvilWithin.exe with PE timestamp 0x5566c3d1; anything else: nothing is
-// changed). Loaded as dinput8.dll, which the game imports; DirectInput8Create forwards to the system's own
-// dinput8.dll. No game files are replaced.
+// changed). loaded as dinput8.dll, which the game imports; DirectInput8Create forwards to the system's own
+// dinput8.dll. no game files are replaced.
 //
-// What it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
+// what it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
 // or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
 // PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to the 30 fps rate
 // the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before the gun is ready
 // (buffer.cpp). game.hpp holds every address and signature for this build of the game; settings.cpp reads
 // TEW_Tweaks.ini.
 //
-// The executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
-// has loaded, so a worker thread waits for the expected code to appear before changing anything.
+// the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
+// has loaded, so a worker thread waits for the expected code to appear before changing anything
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wchar.h>
@@ -63,7 +64,7 @@ static DWORD WINAPI worker(LPVOID) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
     }
-    // Wait for the DRM wrapper to decrypt the code (up to 2 minutes), then for its pages to be executable again.
+    // wait for the DRM wrapper to decrypt the code (up to 2 minutes), then for its pages to be executable again
     int i;
     for (i = 0; i < 12000 && !code_matches(base) && !hud_code_matches(base) && !lb_code_matches(base) &&
                 !stamina_code_matches(base);

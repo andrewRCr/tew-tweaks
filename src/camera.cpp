@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: MIT
 
-// camera.cpp: the camera's field of view.
+// camera.cpp: the camera's field of view
 //
-// The game's third-person camera (idPlayerView) runs in modes named in the level's camera settings (a playerViewPref
+// the game's third-person camera (idPlayerView) runs in modes named in the level's camera settings (a playerViewPref
 // decl): "idle", "run_forward", "sneak_idle", "shotgun_aim" (the handgun's aim, and the general gun aim) and so on.
-// Each mode has its own horizontal field of view ("viewingAngle"), camera distance, height, side offset and blend
-// time. On a mode change the game looks the new mode up by name, copies its entry to the stack and hands the copy to
+// each mode has its own horizontal field of view ("viewingAngle"), camera distance, height, side offset and blend
+// time. on a mode change the game looks the new mode up by name, copies its entry to the stack and hands the copy to
 // one of two idPlayerView functions: one blends every camera value toward the entry's over the mode's blend time (the
-// usual path), the other sets them at once. Each has exactly one caller. Both calls are redirected here. The entry is
+// usual path), the other sets them at once. each has exactly one caller. both calls are redirected here. the entry is
 // copied again, its field of view (and, for an aim, its distance) is changed, and the game's function runs on the
-// changed copy. The level's settings are never written, and the game's own blend carries the change smoothly into and
+// changed copy. the level's settings are never written, and the game's own blend carries the change smoothly into and
 // out of aiming.
 //
-// In the unmodded game the standard view is 65 degrees horizontally and the gun aim 48, with the aim camera 10 units
-// from the character; at 16:9 that is 39.6 and 28.2 degrees vertically (measured in game 2026-11-28).
+// in the unmodded game the standard view is 65 degrees horizontally and the gun aim 48, with the aim camera 10 units
+// from the character; at 16:9 that is 39.6 and 28.2 degrees vertically (measured in game)
+
 #include "camera.hpp"
 
 #include <stdio.h>
@@ -38,13 +39,13 @@ typedef void (*entry_fn)(void *view, const void *entry);
 
 static Settings g_settings;
 static entry_fn o_blend, o_set;
-// Set while the camera is in a scope mode, with the time a scope mode last came through (on a change of mode, not
-// every frame): the game forces its letterbox bars on there even with the letterbox off (see hud.cpp).
+// set while the camera is in a scope mode, with the time a scope mode last came through (on a change of mode, not
+// every frame): the game forces its letterbox bars on there even with the letterbox off (see hud.cpp)
 static volatile bool g_scoped;
 static volatile ULONGLONG g_scoped_at;
 static volatile bool g_gun_aim;  // the gun aim or a scope (see camera.hpp)
 static volatile LONG g_mode_changes;
-// Modes already logged (level 1 logs each mode the first time it is used).
+// modes already logged (level 1 logs each mode the first time it is used)
 static char g_seen[256][48];
 static int g_nseen;
 static SRWLOCK g_seen_lock = SRWLOCK_INIT;
@@ -54,7 +55,7 @@ bool gun_aim() { return g_gun_aim; }
 ULONGLONG scoped_at() { return g_scoped_at; }
 LONG take_mode_changes() { return InterlockedExchange(&g_mode_changes, 0); }
 
-// The mode's name, lower-cased, from the entry's idStr; "?" if it can't be read.
+// the mode's name, lower-cased, from the entry's idStr; "?" if it can't be read.
 static void entry_name(const uint8_t *entry, char *out, size_t size) {
     int32_t len;
     const char *text;
@@ -69,8 +70,8 @@ static void entry_name(const uint8_t *entry, char *out, size_t size) {
         if (*c >= 'A' && *c <= 'Z') *c = (char)(*c - 'A' + 'a');
 }
 
-// A mode's field of view moved by k in proportion, but no wider than cap, or than the game's own angle where the game
-// already sets the mode wider than cap. The cap only stops a mode widening; it never narrows one below k.
+// a mode's field of view moved by k in proportion, but no wider than cap, or than the game's own angle where the game
+// already sets the mode wider than cap. the cap only stops a mode widening; it never narrows one below k.
 static float scaled(float fov, float k, float cap) {
     float n = fov * k;
     if (n > cap) {
@@ -80,11 +81,11 @@ static float scaled(float fov, float k, float cap) {
     return n > MAX_FOV ? MAX_FOV : n;
 }
 
-// Copy a mode entry into out and change its field of view and, for an aim, its distance. Every mode moves in
-// proportion with its anchor: the standard view for views, the gun aim for aims. None ends up wider than the standard
+// copy a mode entry into out and change its field of view and, for an aim, its distance. every mode moves in
+// proportion with its anchor: the standard view for views, the gun aim for aims. none ends up wider than the standard
 // view (or the gun aim, if that is set wider) unless the game already sets it wider: at the defaults sneaking (75
 // unmodded) and stairs (70) come to 78 with walking, ladders keep 80, and a melee or launcher aim of 60 stops at 78,
-// not 85. Scopes pass through unchanged.
+// not 85. scopes pass through unchanged.
 static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *name, size_t name_size) {
     float fov, dist;
     memcpy(out, in, ENTRY_SIZE);
@@ -132,7 +133,7 @@ static void log_mode(const char *name, Kind kind, float fov0, float fov1, float 
         modkit::log::line(1, "mode %s (%s): fov %.1f -> %.1f", name, KIND_NAMES[kind], fov0, fov1);
 }
 
-// A mode change: the entry changed into out by the settings, the scope state noted, the mode logged.
+// a mode change: the entry changed into out by the settings, the scope state noted, the mode logged
 static void mode_change(const uint8_t *in, uint8_t *out) {
     char name[48];
     Kind kind = adjust(in, out, g_settings, name, sizeof name);

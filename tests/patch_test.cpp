@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 
-// patch_test.cpp: checks the mod's rules, hooks and code matches outside the game, one function per case.
+// patch_test.cpp: checks the mod's rules, hooks and code matches outside the game, one function per case
 //
 //   patch_test.exe [--image <file>] [case ...]
 //
-// Runs every case, or only the ones named. Made-up images holding the expected code at the expected addresses check
-// the code matches and the redirects; made-up game objects check the rules. With --image, a memory image of the
+// runs every case, or only the ones named. made-up images holding the expected code at the expected addresses check
+// the code matches and the redirects; made-up game objects check the rules. with --image, a memory image of the
 // running Steam EvilWithin.exe (its bytes from the image base to SizeOfImage), the code matches are also checked
-// against the real code. Exit status 0 if every case passes.
+// against the real code. exit status 0 if every case passes.
 //
-// The mod's source files are compiled into this one, so a case can reach a feature's own state; the start-up file
-// (main.cpp) is left out.
+// the mod's source files are compiled into this one, so a case can reach a feature's own state; the start-up file
+// (main.cpp) is left out
+
 #include "../src/buffer.cpp"
 #include "../src/camera.cpp"
 #include "../src/drain.cpp"
@@ -38,16 +39,16 @@ static uint8_t *new_image(size_t size) {
     return (uint8_t *)VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 }
 
-// A call at rva to target, with the bytes before it (sig ends with the call's e8).
+// a call at rva to target, with the bytes before it (sig ends with the call's e8)
 static void put_sig_call(uint8_t *base, uint32_t call, const uint8_t *sig, size_t n, uint32_t target) {
     memcpy(base + call - (n - 1), sig, n);
     int32_t rel = (int32_t)(target - (call + 5));
     memcpy(base + call + 1, &rel, 4);
 }
 
-// ---- Camera ------------------------------------------------------------------------------------------------------
+// ---- camera ------------------------------------------------------------------------------------------------------
 
-// A mode entry as the game copies it: an idStr name and the floats from +0x28.
+// a mode entry as the game copies it: an idStr name and the floats from +0x28
 static void make_entry(uint8_t *e, const char *name, float fov, float dist) {
     memset(e, 0, ENTRY_SIZE);
     int32_t len = (int32_t)strlen(name);
@@ -156,8 +157,8 @@ static void camera_hooks_pass_a_changed_copy() {  // never the caller's entry
           "set hook passes the view and a changed copy");
 }
 
-// A mode change as the camera's hooks see it (for the scope state).
-// Each change of mode tells whether the camera is in the gun aim or a scope, which the trigger buffer goes by.
+// a mode change as the camera's hooks see it (for the scope state).
+// each change of mode tells whether the camera is in the gun aim or a scope, which the trigger buffer goes by.
 static void camera_knows_the_gun_aim() {
     struct {
         const char *name;
@@ -207,11 +208,11 @@ static void camera_code_match_and_redirect() {
 
 // ---- HUD and scope -----------------------------------------------------------------------------------------------
 
-// A stand-in for Calc that places like the game's for a top-left element (in * scale), and a way to call a stub as
-// the game does: Calc's four arguments in rcx, rdx, r8 and r9, and the element in rbx, rsi, rdi and r14.
+// a stand-in for Calc that places like the game's for a top-left element (in * scale), and a way to call a stub as
+// the game does: Calc's four arguments in rcx, rdx, r8 and r9, and the element in rbx, rsi, rdi and r14
 static void *g_calc_seen;
 static uint32_t g_calc_flags;
-// Calc as the game's places a left or right, top or bottom anchored point (see hud.cpp).
+// Calc as the game's places a left or right, top or bottom anchored point (see hud.cpp)
 static void fake_calc_anchored(void *calc, uint32_t flags, const float *in, float *out) {
     const float *c = (const float *)calc;
     float s = c[2];
@@ -240,7 +241,7 @@ __asm__(".text\n.globl call_stub\n.def call_stub; .scl 2; .type 32; .endef\n.seh
 static int g_test_letterbox;
 static float g_calc_1080p[7] = {1920, 1080, 1.5f, 0, 0, 0, 0};
 
-// A sprite render's frame: [frame + 0x4890] is the idSWF*, whose first field points to its file name.
+// a sprite render's frame: [frame + 0x4890] is the idSWF*, whose first field points to its file name
 struct Swf {
     const char *name;
 };
@@ -259,8 +260,8 @@ static void hud_reset() {
     camera::g_scoped = false;
 }
 
-// The mod's log, captured: the HUD's hook names each element it places at log level 2, which shows the stub passed
-// its element and its kind.
+// the mod's log, captured: the HUD's hook names each element it places at log level 2, which shows the stub passed
+// its element and its kind
 static char g_log_text[16384];
 static size_t g_log_n;
 static void capture(void *, const char *text, size_t n) {
@@ -274,8 +275,8 @@ static void capture_log() {
     modkit::log::open(o);
 }
 
-// A made-up element that names itself both ways: as a sprite record (+0x38 its instance, whose +0x60 points to its
-// name) and as an effect (+0x80 its decl, whose +0x8 points to its name).
+// a made-up element that names itself both ways: as a sprite record (+0x38 its instance, whose +0x60 points to its
+// name) and as an effect (+0x80 its decl, whose +0x8 points to its name)
 static uint8_t g_elem[0x90], g_elem_inst[0x68], g_elem_decl[0xc8];
 static void make_element() {
     void *p = g_elem_inst;
@@ -337,7 +338,7 @@ static void hud_raise_through_each_stub() {  // 62 layout units; scale 1.5 at 10
     ui("32:9: the same layout amount", F3, nullptr, 0, 62, 0x22, wide, 75 - 93);
 }
 
-// A scope mode puts the HUD back at the game's height until the next mode.
+// a scope mode puts the HUD back at the game's height until the next mode
 static void hud_back_under_the_scope_bars() {
     hud_reset();
     camera_mode("rifle_aim0", 20, 50);
@@ -366,8 +367,8 @@ static void fake_lbforce(uint8_t *ctl, float now) {  // the game deciding whethe
     if (g_game_forces) memset(ctl + 4, 0, 4);
 }
 
-// One frame of the forced letterbox; scoped_ago: ms since a scope mode came through the camera; drawn_ago: since the
-// scope's image was placed.
+// one frame of the forced letterbox; scoped_ago: ms since a scope mode came through the camera; drawn_ago: since the
+// scope's image was placed
 static void lb(const char *what, int letterbox, int forces, int scoped, ULONGLONG scoped_ago, ULONGLONG drawn_ago,
                int want_gone) {
     uint8_t ctl[0x24] = {0};
@@ -388,8 +389,8 @@ static void lb(const char *what, int letterbox, int forces, int scoped, ULONGLON
     check(g_lb_seen == ctl && close_to(g_lb_seen_t, 12.5f) && (want_gone ? gone : !forces || !gone), buf);
 }
 
-// Frame by frame: a forcing that starts just after the camera enters a scope mode is removed until the game stops it;
-// any other is the game's.
+// frame by frame: a forcing that starts just after the camera enters a scope mode is removed until the game stops it;
+// any other is the game's
 static void letterbox_forced_in_the_scope_only() {
     hud_reset();
     hud::o_lbforce = fake_lbforce;
@@ -414,7 +415,7 @@ static void letterbox_forced_in_the_scope_only() {
     camera::g_scoped = false;
 }
 
-// A made-up effect: +0x80 its decl (name pointer at +8), +0x88 its render model (scale x, y, z at +0x110).
+// a made-up effect: +0x80 its decl (name pointer at +8), +0x88 its render model (scale x, y, z at +0x110)
 static uint8_t g_fx[0xa0], g_fx_decl[0xc8], g_fx_model[0x120];
 static uint8_t g_fx_stage[2][0x110], g_fx_prt[2][0xc8], g_fx_ui[2][0x20];
 static void *g_fx_stages[2];
@@ -453,7 +454,7 @@ static void fx_named(const char *name) {
     for (int i = 0; i < 3; i++) memcpy(g_fx_model + 0x110 + 4 * i, &one, 4);
 }
 
-// The scope's image: the game's height stretch flag on its decl, and the same scale on its width.
+// the scope's image: the game's height stretch flag on its decl, and the same scale on its width
 static void scope_image_fills_the_screen() {
     uint8_t ctl[0x24] = {0};
     hud::g_lb_ctl = ctl;
@@ -539,10 +540,10 @@ static void letterbox_code_match_and_redirect() {
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
-// ---- The game's state and stamina --------------------------------------------------------------------------------
+// ---- the game's state and stamina --------------------------------------------------------------------------------
 
-// A made-up image for the game's state: the two game functions (each "mov eax, imm32; ret", set per case),
-// idGameLocal's vtable pointing at them, and its pointer to a made-up game object.
+// a made-up image for the game's state: the two game functions (each "mov eax, imm32; ret", set per case),
+// idGameLocal's vtable pointing at them, and its pointer to a made-up game object
 static const size_t STATE_IMAGE = RVA_GAME + 0x1000;
 static uint8_t g_game[64];
 
@@ -559,7 +560,7 @@ static uint8_t *state_image() {
     return base;
 }
 
-// The game's functions in a state image return difficulty and type; game says whether the game object is there.
+// the game's functions in a state image return difficulty and type; game says whether the game object is there
 static void game_says(uint8_t *base, int difficulty, int type, bool game) {
     uint8_t ret_d[6] = {0xb8, 0, 0, 0, 0, 0xc3}, ret_t[6] = {0xb8, 0, 0, 0, 0, 0xc3};
     memcpy(ret_d + 1, &difficulty, 4);
@@ -597,8 +598,8 @@ static void stamina_code_match_and_redirect() {
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
-// A made-up player whose loaded upgrade table is table, and a stand-in for the game's stamina function: the loaded
-// table's entry for the player's level, as it reads it.
+// a made-up player whose loaded upgrade table is table, and a stand-in for the game's stamina function: the loaded
+// table's entry for the player's level, as it reads it
 static uint8_t g_player[PLAYER_STAMINA_LEVEL + 8], g_decl[DECL_STAMINA_NUM + 8];
 static float g_table[5];
 static void make_player(int num, int level, const float *table) {
@@ -716,8 +717,8 @@ static void settings_read_toward_edge() {
     DeleteFileW(path);
 }
 
-// The HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's far
-// corner lands as far from the bottom and right edges as the game puts its near corner from the top and left. The
+// the HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's far
+// corner lands as far from the bottom and right edges as the game puts its near corner from the top and left. the
 // game functions say main story (type 0) or a DLC (3).
 static void hud_bottom_right_placement() {
     using hud::HUD_BLOCK_X, hud::HUD_BLOCK_Y, hud::HUD_BLOCK_W, hud::HUD_BLOCK_H, hud::HUD_NUDGE;
@@ -817,8 +818,8 @@ static void hud_bottom_right_placement() {
         check(close_to(out[1], 150 - 186) && g_calc_flags == 0x22,
               "bottom right, the game's functions unchecked: top left, raised");
     }
-    // Whatever toward_edge is, the partner's gauge ends the game's gap and the room above the HUD's top, both moved by
-    // it.
+    // whatever toward_edge is, the partner's gauge ends the game's gap and the room above the HUD's top, both moved by
+    // it
     game_says(base, 0, 0, true);
     g_test_letterbox = 0;
     static const float lifts[] = {0.0f, 30.0f, 62.0f, 120.0f};
@@ -837,7 +838,7 @@ static void hud_bottom_right_placement() {
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
-// ---- The upgrade screen ------------------------------------------------------------------------------------------
+// ---- the upgrade screen ------------------------------------------------------------------------------------------
 
 static void upgrade_text_by_language() {
     char buf[24];
@@ -876,7 +877,7 @@ static void upgrade_screen_code_match() {
 static const char *g_key;
 
 static void upgrade_screen_key_answers() {
-    // A stand-in key function, starting with the game's own first instruction: it returns the key set below.
+    // a stand-in key function, starting with the game's own first instruction: it returns the key set below
     uint8_t *base = new_image(UPGRADE_IMAGE);
     stamina::g_base = base;
     uint8_t *fn = modkit::alloc_near((const void *)stamina::stamina_text);
@@ -921,13 +922,13 @@ static void upgrade_screen_key_answers() {
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
-// ---- Installing each part ---------------------------------------------------------------------------------------
+// ---- installing each part ---------------------------------------------------------------------------------------
 
-// Each part's install() on a made-up image holding the expected code, as the start-up thread calls it once the code
+// each part's install() on a made-up image holding the expected code, as the start-up thread calls it once the code
 // checks pass: every patched call or function start is followed to the handler it should reach, and the log line is
-// the one the C build wrote in game with the same settings.
+// the one the C build wrote in game with the same settings
 
-// A 5-byte call that now reaches fn through a 14-byte jump.
+// a 5-byte call that now reaches fn through a 14-byte jump
 static bool call_reaches(const uint8_t *call, const void *fn) {
     int32_t rel;
     memcpy(&rel, call + 1, 4);
@@ -957,7 +958,7 @@ static uint8_t *hud_image() {
     return base;
 }
 
-// The stamina code and the game's two functions; with_skill adds the upgrade screen's key function and its format.
+// the stamina code and the game's two functions; with_skill adds the upgrade screen's key function and its format
 static uint8_t *stamina_image(bool with_skill) {
     uint8_t *base = new_image(STATE_IMAGE);
     memcpy(base + RVA_STAMINA_ADD, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD);
@@ -1049,8 +1050,8 @@ static void install_stamina() {
     check(ok && call_reaches(base + RVA_STAMINA_ADD_CALL, (const void *)stamina::h_stamina_add) &&
               stamina::o_stamina_add == (void *)(base + RVA_STAMINA_ADD) && stamina::g_setting == 2,
           "install: the stamina call reaches h_stamina_add, which passes on to the game's");
-    // The key function's start: a jump to a stub that jumps to h_skill_key; o_skill_key runs the moved instruction,
-    // then jumps back past it.
+    // the key function's start: a jump to a stub that jumps to h_skill_key; o_skill_key runs the moved instruction,
+    // then jumps back past it
     uint8_t *fn = base + RVA_SKILL_KEY, *stub;
     int32_t rel;
     memcpy(&rel, fn + 1, 4);
@@ -1078,7 +1079,7 @@ static void install_stamina() {
     stamina::g_setting = 1;
 }
 
-// ---- The real game -----------------------------------------------------------------------------------------------
+// ---- the real game -----------------------------------------------------------------------------------------------
 
 static void real_game_code_matches() {
     if (!g_image_path) {
@@ -1111,10 +1112,10 @@ static void real_game_code_matches() {
     if (img) VirtualFree(img, 0, MEM_RELEASE);
 }
 
-// ---- Grab drains --------------------------------------------------------------------------------------------------
+// ---- grab drains --------------------------------------------------------------------------------------------------
 
-// One second of a drain's hits at a frame rate, one a frame, its game time in microseconds (or whole milliseconds, as
-// a timer kept in ms would give): how many go through.
+// one second of a drain's hits at a frame rate, one a frame, its game time in microseconds (or whole milliseconds, as
+// a timer kept in ms would give): how many go through
 static int drain_passes(double fps, bool whole_ms) {
     drain::Pace paces[drain::PACES] = {};
     static const char decl = 0;
@@ -1164,7 +1165,7 @@ static void drain_leaves_other_hits() {
           "time going back (a load) starts the drain again: through");
 }
 
-// Two drains at once, each paced by its own damage type: at 60 fps each lets 30 hits through in a second.
+// two drains at once, each paced by its own damage type: at 60 fps each lets 30 hits through in a second
 static void drain_two_drains_at_once() {
     drain::Pace p[drain::PACES] = {};
     static const char a = 0, b = 0;
@@ -1179,7 +1180,7 @@ static void drain_two_drains_at_once() {
     check(na == 30 && nb == 30, what);
 }
 
-// The game's Damage, for the install case: what it was given, and 0.75 dealt.
+// the game's Damage, for the install case: what it was given, and 0.75 dealt
 static uintptr_t g_damage_args[8];
 static int g_damage_calls;
 static float fake_damage(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *decl, uintptr_t a5, uintptr_t a6,
@@ -1268,7 +1269,7 @@ static void settings_read_grab_drain_30fps() {
     DeleteFileW(path);
 }
 
-// ---- Trigger buffer ----------------------------------------------------------------------------------------------
+// ---- trigger buffer ----------------------------------------------------------------------------------------------
 
 static bool allow_all(void *) { return true; }
 static bool allow_none(void *) { return false; }
@@ -1278,7 +1279,7 @@ static bool allow_counting(void *) {
     return true;
 }
 
-// The rule over a run of commands a 60th of a second apart, from per-command strings: fire 'F' (held by the player) or
+// the rule over a run of commands a 60th of a second apart, from per-command strings: fire 'F' (held by the player) or
 // '.', aim 'A' or '.', and the shot count so far as a digit. held gets 'H' where the rule keeps fire held, '.'
 // elsewhere; ends gets a letter for each hold that ended: F fired, A aim let go, P pressed again, T time up.
 static void buffer_run(const char *what, const char *fire, const char *aim, const char *shots, int window_ms,
@@ -1341,8 +1342,8 @@ static void buffer_rule_over_presses() {
     check(on && !back && end == buffer::TIME_UP, "time going back while held (a load): let go");
 }
 
-// The game's side of the buffer, for the install case: the setter records what it was given; the hand holds a weapon
-// whose decl gives its kind.
+// the game's side of the buffer, for the install case: the setter records what it was given; the hand holds a weapon
+// whose decl gives its kind
 static const uint8_t *g_set_cmd[2];
 static uint8_t g_set_copy[2][USERCMD_SIZE];
 static uint32_t g_set_buttons[2];
@@ -1380,7 +1381,7 @@ static uint8_t *buffer_image(uint8_t *game) {
     return base;
 }
 
-// One command through the installed setter at game time ms: the player's buttons, and what the game's setter got.
+// one command through the installed setter at game time ms: the player's buttons, and what the game's setter got
 static void buffer_cmd(void *set, uint8_t *game, int64_t ms, uint32_t buttons) {
     int64_t us = ms * 1000;
     memcpy(game + GAME_TIME_US, &us, 8);
@@ -1424,7 +1425,7 @@ static void buffer_code_match_and_install() {
     check(strstr(g_log_text, " trigger buffer: fire held up to 150 ms after an early release while aiming\n"),
           "install: logs the buffer's time");
 
-    // The game's side, made up, through the installed setter.
+    // the game's side, made up, through the installed setter
     buffer::o_set = fake_set;
     buffer::o_spread = fake_spread;
     buffer::o_in_hand = fake_in_hand;
@@ -1520,7 +1521,7 @@ static void settings_read_trigger_buffer_ms() {
     DeleteFileW(path);
 }
 
-// ---- Runner ------------------------------------------------------------------------------------------------------
+// ---- runner ------------------------------------------------------------------------------------------------------
 
 struct Case {
     const char *name;

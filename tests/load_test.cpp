@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-// load_test.cpp: loads a built dinput8.dll as the game would and checks its start-up, one function per case.
+// load_test.cpp: loads a built dinput8.dll as the game would and checks its start-up, one function per case
 //
 //   load_test.exe <folder holding dinput8.dll and TEW_Tweaks.ini> [case ...]
 //
-// The ini there is expected to set fov=70, aim_fov=60, aim_distance=5 and log=1 and leave the rest out. This test is
-// not the game, so the log should show those values and "not the supported game version". Exit status 0 if every
+// the ini there is expected to set fov=70, aim_fov=60, aim_distance=5 and log=1 and leave the rest out. this test is
+// not the game, so the log should show those values and "not the supported game version". exit status 0 if every
 // case passes.
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>

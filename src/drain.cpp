@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: MIT
 
-// drain.cpp: attacks that drain the player's health every frame, paced to the rate the game was made for.
+// drain.cpp: attacks that drain the player's health every frame, paced to the rate the game was made for
 //
-// While an enemy holds the player (a grab's "choking", from the moment it takes hold until the player breaks free or
-// is bitten), the game applies a damage type to the player once every game frame, a fixed amount each time. The
+// while an enemy holds the player (a grab's "choking", from the moment it takes hold until the player breaks free or
+// is bitten), the game applies a damage type to the player once every game frame, a fixed amount each time. the
 // engine has a guard against repeated damage (a repeat within pm_ignoreContinuousDamageTime, 1500 ms, counts only
 // beyond the largest hit in that time), but these damage types switch it off (idDeclDamage's
-// ignoreContinuousDamageSkip). Their amounts were set for 30 frames a second, the rate the game shipped at: measured
-// in game 2026-11-30 on Nightmare, choking took 0.75 every 33.3 ms at 30 fps (22.5 health a second) and 0.75 every
-// 16.7 ms at 60 fps (45 a second).
+// ignoreContinuousDamageSkip). their amounts were set for 30 frames a second, the rate the game shipped at: on
+// Nightmare choking takes 0.75 a frame, 22.5 health a second at 30 fps and 45 at 60.
 //
-// The player's Damage is reached through its vtable (slot 80, shared by idPlayer and The Executioner's player), and
-// the mod puts its own function in that slot. For a damage type with the guard switched off, a repeat in a later game
+// the player's Damage is reached through its vtable (slot 80, shared by idPlayer and The Executioner's player), and
+// the mod puts its own function in that slot. for a damage type with the guard switched off, a repeat in a later game
 // frame goes through only once a 30th of a second of game time has built up since the last one that did, the
-// remainder carried, so the drain runs at the 30 fps rate at any frame rate. A repeat that is held back deals nothing,
-// as when the game itself refuses damage; neither caller uses the amount. A first hit, a repeat in the same frame and
+// remainder carried, so the drain runs at the 30 fps rate at any frame rate. a repeat that is held back deals nothing,
+// as when the game itself refuses damage; neither caller uses the amount. a first hit, a repeat in the same frame and
 // any other damage go through unchanged. Damage runs on the game's thread only.
+
 #include "drain.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -35,8 +35,8 @@ constexpr int64_t GAP_US = 200000;         // longer between two hits: a new dra
 constexpr int PACES = 8;                   // drains paced at once (one per damage type)
 constexpr int NOTED = 16;                  // damage types logged once each
 
-// One drain: its damage type, the game time of its last hit (passed or held back), and the time built up since the
-// last one passed.
+// one drain: its damage type, the game time of its last hit (passed or held back), and the time built up since the
+// last one passed
 struct Pace {
     const void *decl;
     int64_t last_us;
@@ -52,7 +52,7 @@ static Pace g_paces[PACES];
 static const void *g_noted[NOTED];
 static int g_nnoted;
 
-// The rule, for one hit of a guard-off damage type at game time now_us: true if it goes through. A damage type not
+// the rule, for one hit of a guard-off damage type at game time now_us: true if it goes through. a damage type not
 // among paces takes a free slot, or else the one used longest ago; a long gap, or time going back (a load), starts its
 // drain again.
 static bool pass(Pace *paces, int n, const void *decl, int64_t now_us) {
@@ -76,7 +76,7 @@ static bool pass(Pace *paces, int n, const void *decl, int64_t now_us) {
     return true;
 }
 
-// Log a damage type's name the first time it is paced.
+// log a damage type's name the first time it is paced
 static void note(const uint8_t *decl) {
     for (int i = 0; i < g_nnoted; i++)
         if (g_noted[i] == decl) return;
@@ -100,7 +100,7 @@ static float h_damage(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *dec
     return o_damage(self, a2, a3, decl, a5, a6, a7, a8);
 }
 
-// Write one vtable slot, an aligned 8 bytes in a read-only page.
+// write one vtable slot, an aligned 8 bytes in a read-only page
 static bool put_slot(uint8_t *slot, const void *fn) {
     DWORD old;
     if (!VirtualProtect(slot, 8, PAGE_READWRITE, &old)) return false;
