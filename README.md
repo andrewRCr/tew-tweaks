@@ -17,11 +17,9 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
   1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at full speed
   (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the same way, and
   can make it on every difficulty. The upgrade screen shows the matching sprint times, as that version's does.
-- **A fix for grabs draining health too fast above 30 fps.** While an enemy holds you, from the moment it grabs you
-  until you break free or are bitten, the game takes a fixed amount of health every frame, an amount set for the 30
-  frames a second the game was designed for. Above 30 the drain speeds up with the frame rate: twice as fast at 60 (on
-  Nightmare, 45 health a second instead of 22.5), nearly five times as fast at 144. The mod keeps it at the speed the
-  game was designed for at any frame rate; at 30 fps or below nothing changes.
+- **A fix for enemy grabs draining health too fast.** At frame rates above 30 fps, enemy grabs drain your health
+  faster than intended: twice as fast at 60, nearly five times at 144. The mod keeps the intended speed at any frame
+  rate.
 
 ## Settings
 
@@ -36,7 +34,7 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
 | `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
-| `grab_drain_30fps` | 1   | 0        | `[fixes]`: a bug fix. 1 keeps the health drain while an enemy holds you at the speed the game was designed for, its speed at 30 fps, at any frame rate (above 30 the game drains faster with the frame rate: twice as fast at 60, nearly five times at 144; at 30 or below it makes no difference); 0 as the game has it |
+| `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 as the game has it |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI and the scope's timing |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
