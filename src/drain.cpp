@@ -23,6 +23,7 @@
 #include <string.h>
 
 #include "game.hpp"
+#include "game_state.hpp"
 #include "modkit/log.hpp"
 #include "modkit/mem.hpp"
 
@@ -75,12 +76,6 @@ static bool pass(Pace *paces, int n, const void *decl, int64_t now_us) {
     return true;
 }
 
-// The game's time in microseconds, read from idGameLocal (game.hpp's drain_code_matches checked where it is).
-static bool game_time_us(int64_t *out) {
-    uint8_t *game = nullptr;
-    return modkit::read(g_base + RVA_GAME, &game) && game && modkit::read(game + GAME_TIME_US, out);
-}
-
 // Log a damage type's name the first time it is paced.
 static void note(const uint8_t *decl) {
     for (int i = 0; i < g_nnoted; i++)
@@ -97,7 +92,7 @@ static float h_damage(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *dec
                       uintptr_t a7, uintptr_t a8) {
     uint8_t guard_off = 0;
     int64_t now;
-    if (decl && modkit::read(decl + DECL_IGNORE_SKIP, &guard_off) && guard_off && game_time_us(&now) &&
+    if (decl && modkit::read(decl + DECL_IGNORE_SKIP, &guard_off) && guard_off && game_state::time_us(g_base, &now) &&
         !pass(g_paces, PACES, decl, now)) {
         if (modkit::log::on(1)) note(decl);
         return 0.0f;

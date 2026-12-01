@@ -23,6 +23,9 @@ Settings read_settings(const wchar_t *path) {
     // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival.
     s.stamina = get_choice(path, L"stamina", L"extra_base", stamina, 3, 1);
     s.grab_drain_30fps = get_int(path, L"fixes", L"grab_drain_30fps", s.grab_drain_30fps) != 0;
+    s.trigger_buffer_ms = get_int(path, L"gunplay", L"trigger_buffer_ms", s.trigger_buffer_ms);
+    if (s.trigger_buffer_ms < 0) s.trigger_buffer_ms = 0;
+    if (s.trigger_buffer_ms > 500) s.trigger_buffer_ms = 500;
     s.log = get_int(path, L"main", L"log", 1);
     return s;
 }

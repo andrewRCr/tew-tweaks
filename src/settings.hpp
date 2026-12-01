@@ -22,6 +22,7 @@ struct Settings {
     bool fullscreen_scope = true;   ///< [hud] fullscreen_scope
     int stamina = 1;                ///< [stamina] extra_base: 0 off, 1 Casual and Survival, 2 every difficulty
     bool grab_drain_30fps = true;   ///< [fixes] grab_drain_30fps: a grab's drain at its 30 fps speed at any frame rate
+    int trigger_buffer_ms = 150;    ///< [gunplay] trigger_buffer_ms: fire held this long after an early release; 0 off
     int log = 1;                    ///< [main] log: 0 none, 1 start-up and first uses, 2 everything
 };
 

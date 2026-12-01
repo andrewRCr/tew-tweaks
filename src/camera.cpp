@@ -42,6 +42,7 @@ static entry_fn o_blend, o_set;
 // every frame): the game forces its letterbox bars on there even with the letterbox off (see hud.cpp).
 static volatile bool g_scoped;
 static volatile ULONGLONG g_scoped_at;
+static volatile bool g_gun_aim;  // the gun aim or a scope (see camera.hpp)
 static volatile LONG g_mode_changes;
 // Modes already logged (level 1 logs each mode the first time it is used).
 static char g_seen[256][48];
@@ -49,6 +50,7 @@ static int g_nseen;
 static SRWLOCK g_seen_lock = SRWLOCK_INIT;
 
 bool scoped() { return g_scoped; }
+bool gun_aim() { return g_gun_aim; }
 ULONGLONG scoped_at() { return g_scoped_at; }
 LONG take_mode_changes() { return InterlockedExchange(&g_mode_changes, 0); }
 
@@ -138,6 +140,7 @@ static void mode_change(const uint8_t *in, uint8_t *out) {
     if (scope) g_scoped_at = GetTickCount64();
     if (g_scoped != scope) modkit::log::line(2, "camera %s scope (%s)", scope ? "into" : "out of", name);
     g_scoped = scope;
+    g_gun_aim = scope || !strcmp(name, "shotgun_aim");
     InterlockedIncrement(&g_mode_changes);
     float f0, f1, d0, d1;
     memcpy(&f0, in + ENTRY_FOV, 4), memcpy(&f1, out + ENTRY_FOV, 4);

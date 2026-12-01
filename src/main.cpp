@@ -9,8 +9,9 @@
 // What it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
 // or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
 // PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to the 30 fps rate
-// the game was made for (drain.cpp). game.hpp holds every address and signature for this build of the game;
-// settings.cpp reads TEW_Tweaks.ini.
+// the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before the gun is ready
+// (buffer.cpp). game.hpp holds every address and signature for this build of the game; settings.cpp reads
+// TEW_Tweaks.ini.
 //
 // The executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
 // has loaded, so a worker thread waits for the expected code to appear before changing anything.
@@ -18,6 +19,7 @@
 #include <windows.h>
 #include <wchar.h>
 
+#include "buffer.hpp"
 #include "camera.hpp"
 #include "drain.hpp"
 #include "game.hpp"
@@ -30,7 +32,7 @@
 #include "settings.hpp"
 #include "stamina.hpp"
 
-#define VERSION "0.6"
+#define VERSION "0.7"
 
 namespace tew {
 
@@ -53,10 +55,10 @@ static DWORD WINAPI worker(LPVOID) {
     modkit::log::line(1,
                       "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud "
                       "toward_edge=%.1f position=%s fullscreen_scope=%d stamina extra_base=%s fixes "
-                      "grab_drain_30fps=%d log=%d",
+                      "grab_drain_30fps=%d gunplay trigger_buffer_ms=%d log=%d",
                       VERSION, ts, s.fov, s.aim_fov, s.aim_distance, s.hud_toward_edge,
                       HUD_POSITIONS[s.hud_position], s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.grab_drain_30fps,
-                      s.log);
+                      s.trigger_buffer_ms, s.log);
     if (ts != EXPECT_TIMESTAMP) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
@@ -76,10 +78,11 @@ static DWORD WINAPI worker(LPVOID) {
          i++)
         Sleep(10);
     Sleep(500);
+    bool camera_on = false;  // the buffer goes by the camera's mode
     if (!code_matches(base))
         modkit::log::line(1, "camera code differs from the supported version; field of view unchanged");
     else
-        camera::install(base, s);
+        camera_on = camera::install(base, s);
     if (s.fullscreen_scope) {
         if (!lb_code_matches(base))
             modkit::log::line(1, "letterbox code differs from the supported version; scope as the game has it");
@@ -105,6 +108,14 @@ static DWORD WINAPI worker(LPVOID) {
             modkit::log::line(1, "damage code differs from the supported version; drains as the game has them");
         else
             drain::install(base, s);
+    }
+    if (s.trigger_buffer_ms > 0) {
+        if (!buffer_code_matches(base))
+            modkit::log::line(1, "fire code differs from the supported version; no trigger buffer");
+        else if (!camera_on)
+            modkit::log::line(1, "no camera mode to tell a gun aim by; no trigger buffer");
+        else
+            buffer::install(base, s);
     }
     return 0;
 }

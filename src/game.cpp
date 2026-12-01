@@ -50,18 +50,31 @@ bool skill_code_matches(const uint8_t *base) {
     return modkit::bytes_at(base, RVA_SKILL_FMT, (const uint8_t *)SKILL_FMT, sizeof SKILL_FMT);
 }
 
-bool drain_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+// The game time's slot, jump and timer, so the time is the 64-bit microseconds at GAME_TIME_US.
+static bool game_time_matches_at(const uint8_t *base, uint64_t loaded_at) {
     uint64_t slot;
     uint32_t to;
-    if (!modkit::bytes_at(base, RVA_PLAYER_DAMAGE, SIG_PLAYER_DAMAGE) ||
-        !modkit::bytes_at(base, RVA_GAME_TIME, SIG_GAME_TIME) || !modkit::bytes_at(base, RVA_TIME_MS, SIG_TIME_MS))
+    if (!modkit::bytes_at(base, RVA_GAME_TIME, SIG_GAME_TIME) || !modkit::bytes_at(base, RVA_TIME_MS, SIG_TIME_MS))
         return false;
-    static const uint32_t vtables[] = {RVA_PLAYER_VTABLE, RVA_BOXMAN_VTABLE};
-    for (uint32_t vt : vtables)
-        if (!modkit::read(base + vt + 8 * SLOT_DAMAGE, &slot) || slot != loaded_at + RVA_PLAYER_DAMAGE) return false;
     if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TIME, &slot) || slot != loaded_at + RVA_GAME_TIME)
         return false;
     return modkit::rel32_target(base, RVA_GAME_TIME + sizeof SIG_GAME_TIME - 1, &to) && to == RVA_TIME_MS;
+}
+
+bool drain_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    uint64_t slot;
+    if (!modkit::bytes_at(base, RVA_PLAYER_DAMAGE, SIG_PLAYER_DAMAGE)) return false;
+    static const uint32_t vtables[] = {RVA_PLAYER_VTABLE, RVA_BOXMAN_VTABLE};
+    for (uint32_t vt : vtables)
+        if (!modkit::read(base + vt + 8 * SLOT_DAMAGE, &slot) || slot != loaded_at + RVA_PLAYER_DAMAGE) return false;
+    return game_time_matches_at(base, loaded_at);
+}
+
+bool buffer_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    return modkit::bytes_at(base, RVA_SET_USERCMD, SIG_SET_USERCMD) && modkit::bytes_at(base, RVA_SPREAD, SIG_SPREAD) &&
+           modkit::call_matches(base, RVA_SPREAD_CALL, SIG_SPREAD_CALL, RVA_SPREAD) &&
+           modkit::bytes_at(base, RVA_IN_HAND, SIG_IN_HAND) && modkit::bytes_at(base, RVA_AS_WEAPON, SIG_AS_WEAPON) &&
+           game_time_matches_at(base, loaded_at);
 }
 
 }  // namespace tew

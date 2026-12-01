@@ -20,6 +20,10 @@ bool scoped();
 /// When a scope mode last came through, in GetTickCount64() milliseconds.
 ULONGLONG scoped_at();
 
+/// The camera is in the gun aim ("shotgun_aim", the general gun aim) or a scope mode, as of the last change of mode:
+/// a gun is in hand and raised or being raised, not being drawn, swung or held in a grab.
+bool gun_aim();
+
 /// Mode changes since the last call, for the log's per-10-second counts.
 LONG take_mode_changes();
 

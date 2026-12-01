@@ -1,6 +1,6 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.7 has seven:
 
 - **Field of view.** With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming
   a gun with the camera pulled in to 10 units from the character, so the character's head and body can leave the
@@ -20,6 +20,11 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
 - **A fix for enemy grabs draining health too fast.** At frame rates above 30 fps, enemy grabs drain your health
   faster than intended: twice as fast at 60, nearly five times at 144. The mod keeps the intended speed at any frame
   rate.
+- **A trigger buffer.** The game fires only if fire is still held when the gun is ready: once it is raised, and once it
+  has recovered from the last shot. A quick press a moment too early is lost, which makes firing feel unresponsive.
+  While you aim a gun, the mod keeps fire held for up to 150 ms after you let go, and lets go at the first shot, so the
+  press fires as soon as the gun is ready and no more than a quick tap would. The crossbow, which fires when you let
+  go, hip fire and the DLCs are left as the game has them.
 
 ## Settings
 
@@ -35,7 +40,8 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
 | `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
 | `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 as the game has it |
-| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI and the scope's timing |
+| `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, as the game has it (up to 500) |
+| `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI, the scope's timing and each press the trigger buffer holds or passes over |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
 wider: at the defaults sneaking (75 unmodded) and climbing stairs (70) come to 78 with walking, and ladders keep 80.
@@ -111,6 +117,17 @@ slot. For a damage type with the guard off, a repeat in a later frame goes throu
 game time has built up since the last one that did, so at 60 fps every other one is held back and the drain runs as it
 does at 30. Single hits, such as the bite that ends a grab, and all other damage go through unchanged.
 
+While the player aims, the game's weapon logic asks for a shot on each frame that fire is held and the gun is ready,
+so a press let go of before then is never fired. The buttons reach that logic in the player's commands, one a frame,
+through one function, which the DLL wraps. When the player lets go of fire while aiming and no shot has gone off since
+the press, the DLL keeps the fire button set in the commands it passes on, for up to `trigger_buffer_ms` of game time.
+It counts shots where the game's fire function reads the spread, once per shot, and lets go at the first one, when aim
+is let go, when the player presses fire again, or when the time is up. A hold starts only with the camera in the gun
+aim or a scope, so not for hip fire, while a gun is being drawn (the game lets a held press fire as the gun comes out
+of its holster, before the aim camera has moved, which a buffered tap would make easy to do by accident), in a grab or
+in a melee stance; and only with a weapon in hand that fires when pressed, so not for the crossbow, whose shot comes
+when fire is let go.
+
 The executable's code is encrypted on disk by Steam's DRM and decrypted as the game starts, after the DLL has
 loaded. The DLL waits for the expected code to appear, then makes its changes. Each part checks its own code and is
 left out, with a line in the log, if that code differs.
@@ -134,6 +151,7 @@ ini into `build/`. The source, a file per concern:
 | `src/hud.cpp` | The HUD's height and position, and the full-screen rifle scope. |
 | `src/stamina.cpp` | Stamina, and the upgrade screen's sprint times. |
 | `src/drain.cpp` | Grabs' health drain, paced to the 30 fps rate. |
+| `src/buffer.cpp` | The trigger buffer. |
 | `src/modkit/` | A copy of modkit (MIT, its own `LICENSE`): the log, memory reads, hooking, code checks and ini reading this mod shares with others. Its `STAMP` holds modkit's version and the hash of the copied files; the copy isn't edited here. |
 
 Tests, run outside the game (under Wine when not on Windows), with one command:
@@ -141,9 +159,9 @@ Tests, run outside the game (under Wine when not on Windows), with one command:
     python3 tests/run.py <x86_64-w64-mingw32-clang++> [--image <memory image of the running game's EvilWithin.exe>]
 
 It checks the modkit copy against its `STAMP`, builds the DLL and both tests, and runs them. `patch_test` checks the
-camera mode rules, the HUD and scope rules, the stamina table, the grab drain's pacing at each frame rate, the
-settings, the hooks, each part's install and the code checks on made-up images (and, given one, on the real code), one
-named case per function;
+camera mode rules, the HUD and scope rules, the stamina table, the grab drain's pacing at each frame rate, the trigger
+buffer's rule over runs of presses, the settings, the hooks, each part's install and the code checks on made-up images
+(and, given one, on the real code), one named case per function;
 `build/patch_test.exe [--image <file>] [case ...]` runs some alone. `load_test` loads the DLL from a folder of its own
 with a test ini (`fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`), checks that `DirectInput8Create` reaches the
 system's dinput8, and checks the log. The start-up thread's order (which part installs when, after the game's code
@@ -221,3 +239,20 @@ is decrypted) is checked only in the game.
   that also logged each hit (the setting then named `grab_drain`): the choking drain landed 60 times in 2.0 s, 33.9 ms
   apart on average, 22.1 health a second against 45 unmodded, and the log named choking as the drain it paced. It felt
   better in play.
+- 2026-11-29, firing unmodded, with a build that logged the trigger and each shot (handgun, Nightmare): a press when
+  the gun was ready fired within a frame (6 to 25 ms); a press let go of before the gun was ready was never fired: 4
+  quick presses of 6 made while the gun was being raised (330 to 350 ms from pressing aim), and every quick press
+  between shots, which came about a second apart.
+- 2026-11-30, 0.7 outside the game, under Wine proton-11.0-3: `patch_test` passed 278 checks in 37 cases, including
+  the trigger buffer's rule over runs of presses (a tap when ready, early taps, the time running out, aim let go, hip
+  fire, a press again, an automatic weapon, time going back), its install, which weapons and camera modes it starts
+  for, the new setting, and the fire and command code checked against the game's code; `load_test` passed; two builds
+  gave the same bytes.
+- 2026-11-30, 0.7's trigger buffer in game (60 fps, Nightmare), with a test build of this code that also logged the
+  trigger and each shot: early taps with the handgun and the machine gun fired as soon as the gun was ready, 16 to 132
+  ms after being let go; the machine gun fired one or two rounds for each, as quick taps of 126 to 190 ms did unmodded
+  in the same session; letting go of aim straight after a tap fired nothing; the crossbow, hip fire and melee behaved as
+  unmodded. A first build also held fire while a gun was drawn from its holster, which fired as it came out (about 240
+  ms after aim, the spread still wide) and felt wrong, and in a grab; holds now start only in the gun aim or a scope,
+  and with that build a tap while drawing was dropped, as unmodded, and a tap just after raising a gun already in hand
+  fired 115 ms after being let go, with the spread settled.

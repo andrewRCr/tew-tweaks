@@ -165,6 +165,48 @@ inline constexpr uint8_t SIG_GAME_TIME[] = {0x48, 0x81, 0xc1, 0x28, 0xb1, 0x08, 
 inline constexpr uint8_t SIG_TIME_MS[] = {0x4c, 0x8b, 0x41, 0x08, 0x48, 0xb8, 0x77, 0xbe,
                                           0x9f, 0x1a, 0x2f, 0xdd, 0x24, 0x06, 0x49, 0xf7};
 
+// ---- The fire and aim buttons, and shots (buffer.cpp) -------------------------------------------------------------
+
+/// The player's command setter, idPresentablePlayer's: (this, usercmd_t *cmd, usercmd_t *cmd2) copies cmd into
+/// ucmdTracker1 and cmd2 (or cmd) into ucmdTracker2, each after moving its current command to its previous. Its
+/// callers: idPlayer's command setter (a tail jump at RVA 0x88f491, with new commands) and two that apply tracker 2's
+/// current command again.
+inline constexpr uint32_t RVA_SET_USERCMD = 0x7c1380u;
+/// Its first bytes: mov [rsp+8], rbx; mov [rsp+0x10], rbp; mov [rsp+0x18], rsi.
+inline constexpr uint8_t SIG_SET_USERCMD[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c,
+                                              0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18};
+inline constexpr int SET_USERCMD_MOVED = 5;  ///< the detour moves its first instruction, mov [rsp+8], rbx
+inline constexpr int USERCMD_SIZE = 64;      ///< sizeof usercmd_t; buttons is its first int
+inline constexpr int TRACKER2_CMD = 0x5088;  ///< idPresentablePlayer: ucmdTracker2's current command
+/// usercmd_t buttons: _attack1 (fire) and _zoom (aim), by their bit in the game's button table (RVA 0x1c26910).
+inline constexpr uint32_t BUTTON_FIRE = 0x1u, BUTTON_AIM = 0x20u;
+/// The player's current spread in degrees: (idPresentablePlayer *) -> float.
+inline constexpr uint32_t RVA_SPREAD = 0x861470u;
+/// Its call in the fire function (RVA 0x9318b0), past the check that the gun may fire: once per shot.
+inline constexpr uint32_t RVA_SPREAD_CALL = 0x9324a0u;
+/// The spread's first bytes.
+inline constexpr uint8_t SIG_SPREAD[] = {0x40, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x8b,
+                                         0xf9, 0x48, 0x8b, 0x0d, 0xc8, 0xd0, 0x26, 0x09};
+/// Before the call: the player's presentable from [this + 0x2a8] and its vtable slot 0x60, into rcx; then the e8.
+inline constexpr uint8_t SIG_SPREAD_CALL[] = {0x48, 0x8b, 0x8b, 0xa8, 0x02, 0x00, 0x00, 0x48, 0x8b,
+                                              0x01, 0xff, 0x50, 0x60, 0x48, 0x8b, 0xc8, 0xe8};
+/// The item in one of the player's hand slots: (idPresentablePlayer *, slot) -> item, or null.
+inline constexpr uint32_t RVA_IN_HAND = 0x8615b0u;
+inline constexpr int SLOT_IN_HAND = 2;  ///< the slot the game's weapon logic asks for (RVA 0x914710)
+/// Its first bytes, up to its jump through the owner's vtable slot 0x678.
+inline constexpr uint8_t SIG_IN_HAND[] = {0x4c, 0x8b, 0x81, 0x38, 0x01, 0x00, 0x00, 0x4d, 0x85, 0xc0, 0x74, 0x0d,
+                                          0x49, 0x8b, 0x00, 0x49, 0x8b, 0xc8, 0x48, 0xff, 0xa0, 0x78, 0x06, 0x00, 0x00};
+/// The item as a weapon: (item) -> the item if its type is a weapon's, or null.
+inline constexpr uint32_t RVA_AS_WEAPON = 0xd99a80u;
+/// Its first bytes, up to the read of the type's number.
+inline constexpr uint8_t SIG_AS_WEAPON[] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x48, 0x85,
+                                            0xc9, 0x74, 0x21, 0x48, 0x8b, 0x01, 0xff, 0x10, 0x8b, 0x48, 0x54};
+inline constexpr int WEAPON_DECL = 8;          ///< a weapon: its decl
+inline constexpr int DECL_WEAPON_KIND = 0x2a0;  ///< a weapon's decl: its kind (int)
+/// The kind that charges while fire is held and fires when it is let go (RVA 0x914710, 0x805600): weapon/harpoon_gun,
+/// the crossbow (seen in game 2026-11-30; the handgun is 2, the shotgun 1, the machine gun 12, fists 0).
+inline constexpr int KIND_CHARGED = 6;
+
 // ---- Checks (game.cpp) -------------------------------------------------------------------------------------------
 
 /// The camera's two functions and their calls, each call aimed at its function.
@@ -187,5 +229,11 @@ bool skill_code_matches(const uint8_t *base);
 bool drain_code_matches_at(const uint8_t *base, uint64_t loaded_at);
 /// drain_code_matches_at for the image as loaded at base: the running game.
 inline bool drain_code_matches(const uint8_t *base) { return drain_code_matches_at(base, (uint64_t)base); }
+/// The command setter, the spread and its call in the fire function, the hand and weapon functions, and the game
+/// time as drain_code_matches_at checks it.
+/// @param loaded_at where the image was loaded when the slots were written (in the game, base)
+bool buffer_code_matches_at(const uint8_t *base, uint64_t loaded_at);
+/// buffer_code_matches_at for the image as loaded at base: the running game.
+inline bool buffer_code_matches(const uint8_t *base) { return buffer_code_matches_at(base, (uint64_t)base); }
 
 }  // namespace tew

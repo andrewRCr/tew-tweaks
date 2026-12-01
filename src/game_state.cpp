@@ -48,4 +48,9 @@ bool main_story() {
     return g_main_story;
 }
 
+bool time_us(const uint8_t *base, int64_t *out) {
+    uint8_t *game = nullptr;
+    return modkit::read(base + RVA_GAME, &game) && game && modkit::read(game + GAME_TIME_US, out);
+}
+
 }  // namespace tew::game_state

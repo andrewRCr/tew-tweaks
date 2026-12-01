@@ -21,4 +21,9 @@ bool read(int *difficulty, int *type);
 /// In the main story (not a DLC, which has its own HUD), asked of the game at most once a second.
 bool main_story();
 
+/// The game's time in microseconds, from idGameLocal's timer. Only for code that game.hpp's drain_code_matches or
+/// buffer_code_matches has checked, which checks where the time is.
+/// @return false if there is no game object yet.
+bool time_us(const uint8_t *base, int64_t *out);
+
 }  // namespace tew::game_state
