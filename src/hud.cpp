@@ -53,6 +53,18 @@ constexpr float HUD_DX = 1280.0f - 2 * HUD_BLOCK_X - HUD_BLOCK_W - HUD_NUDGE;
 constexpr float HUD_DY = 720.0f - 2 * HUD_BLOCK_Y - HUD_BLOCK_H + HUD_NUDGE;
 constexpr float COUNTS_UP = 46.0f;
 constexpr float PROMPT_DOWN = 30.0f;
+// The partner's health gauge, shown while a partner travels with the player: a SWF of its own, anchored top-left like
+// the HUD's, which the game puts directly under the HUD's block, aligned with its left edge. Its top and its ring's
+// height in layout units, unraised (measured in game 2026-11-30 at 3840x2160 with the letterbox off, from a circle
+// fitted to its ring's arc; with it whole on screen, both within 2 pixels). In the bottom right it goes above the
+// block, so the two stack from the corner as the game stacks them from the top-left one: the game's gap, plus
+// PARTNER_ROOM (set by eye in game 2026-11-30), as there the match icon sits straight under it.
+#define PARTNER_SWF "life_gauge_npc"
+constexpr float PARTNER_TOP = 244.6f;
+constexpr float PARTNER_H = 76.5f;
+constexpr float PARTNER_GAP = PARTNER_TOP - HUD_BLOCK_Y - HUD_BLOCK_H;
+constexpr float PARTNER_ROOM = 8.0f;
+constexpr float PARTNER_DY = HUD_DY - HUD_BLOCK_H - 2 * PARTNER_GAP - PARTNER_ROOM - PARTNER_H;
 constexpr ULONGLONG SCOPE_WINDOW_MS = 1000;
 constexpr ULONGLONG SCOPE_DRAWN_MS = 100;
 constexpr ULONGLONG SCOPE_START_MS = 250;
@@ -117,10 +129,8 @@ static void swf_name(void *frame, char *out, size_t size) {
         snprintf(out, size, "?");
 }
 
-// The player HUD's SWF, the health and stamina bars: "swf/life_gauge/life_gauge.swf" (measured in game 2026-11-29).
-// Other SWFs anchor sprites top-left too (the pause menu's title and chapter name, the loading screen) and stay put.
-static bool is_hud_swf(const char *name) {
-    static const char want[] = "life_gauge";
+// name holds want (lower case), in any case.
+static bool has(const char *name, const char *want) {
     for (const char *c = name; *c; c++) {
         size_t i = 0;
         while (want[i] && c[i] && (c[i] >= 'A' && c[i] <= 'Z' ? c[i] + 32 : c[i]) == want[i]) i++;
@@ -128,6 +138,11 @@ static bool is_hud_swf(const char *name) {
     }
     return false;
 }
+
+// The player HUD's SWF, the health and stamina bars: "swf/life_gauge/life_gauge.swf" (measured in game 2026-11-29),
+// and the partner's, "swf/life_gauge/life_gauge_npc.swf" (2026-11-30). Other SWFs anchor sprites top-left too (the
+// pause menu's title and chapter name, the loading screen) and stay put.
+static bool is_hud_swf(const char *name) { return has(name, "life_gauge"); }
 
 static void element_name(void *element, int kind, char *out, size_t size) {
     void *p = nullptr, *q = nullptr;
@@ -182,6 +197,7 @@ static void note_ui(const float *c, uint32_t flags, const float *in, const float
                       moved == 1   ? " (moved to the bottom right)"
                       : moved == 2 ? " (moved up for the HUD)"
                       : moved == 3 ? " (moved down for the HUD)"
+                      : moved == 4 ? " (moved to the bottom right, above the HUD)"
                       : raise != 0 ? " (raised)"
                                    : "");
 }
@@ -241,9 +257,10 @@ static void scope_fill(uint8_t *effect, int letterbox) {
 // top-left (the life gauge's sprites, and effects) moves up by the raise in layout units. The HUD sits at fixed
 // layout positions chosen for 16:9 with the bars (a bar is 104 units there), so the amount is fixed in the layout,
 // scaled to the screen like everything else. With position=bottom_right, in the main story, the same elements are
-// shifted to the bottom right and anchored there, the raise then moving them down, and the inventory's key and gel
-// counts move up out of their way, the scope's zoom prompt down. Returns the raise applied, in screen units, and in
-// *moved what was moved (1 the HUD, 2 the counts, 3 the prompt).
+// shifted to the bottom right and anchored there, the raise then moving them down, the partner's gauge goes above
+// them, and the inventory's key and gel counts move up out of their way, the scope's zoom prompt down. Returns the
+// raise applied, in screen units, and in *moved what was moved (1 the HUD, 2 the counts, 3 the prompt, 4 the
+// partner's gauge).
 static float place(void *calc, uint32_t flags, const float *in, float *out, void *element, int kind, void *frame,
                    int letterbox, const Settings &s, int *moved) {
     float raise = 0.0f, scale = ((const float *)calc)[2];
@@ -253,12 +270,14 @@ static float place(void *calc, uint32_t flags, const float *in, float *out, void
     bool corner = s.hud_position == 1;
     uint32_t x = flags & 0x10f, y = flags & 0x2f0;
     if (x == 0x2 && y == 0x20 && (lift > 0.0f || corner)) {
-        char file[96];
-        if (kind != 0 || (swf_name(frame, file, sizeof file), is_hud_swf(file))) {
+        char file[96] = "";
+        if (kind == 0) swf_name(frame, file, sizeof file);
+        if (kind != 0 || is_hud_swf(file)) {
             if (corner && game_state::main_story()) {
-                float at[2] = {in[0] + HUD_DX, in[1] + HUD_DY + lift};
+                bool partner = kind == 0 && has(file, PARTNER_SWF);
+                float at[2] = {in[0] + HUD_DX, in[1] + (partner ? PARTNER_DY : HUD_DY) + lift};
                 o_calc(calc, (flags & ~0x22u) | 0x44u, at, out);
-                *moved = 1;
+                *moved = partner ? 4 : 1;
             } else if (lift > 0.0f) {
                 raise = lift * scale;
                 out[1] -= raise;

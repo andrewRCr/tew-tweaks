@@ -473,6 +473,10 @@ static void hud_swf_is_the_life_gauge() {
               !hud::is_hud_swf("swf/load_screen/load_screen_en_xb1.swf") &&
               !hud::is_hud_swf("life_gaug") && !hud::is_hud_swf(""),
           "is_hud_swf matches the life gauge's file, in any case");
+    check(hud::is_hud_swf("swf/life_gauge/life_gauge_npc.swf") &&
+              hud::has("swf/life_gauge/Life_Gauge_NPC.swf", PARTNER_SWF) &&
+              !hud::has("swf/life_gauge/life_gauge.swf", PARTNER_SWF),
+          "the partner's gauge is a HUD SWF, told apart from the player's");
 }
 
 static void hud_code_match_and_redirect() {
@@ -697,14 +701,17 @@ static void settings_read_toward_edge() {
 // game functions say main story (type 0) or a DLC (3).
 static void hud_bottom_right_placement() {
     using hud::HUD_BLOCK_X, hud::HUD_BLOCK_Y, hud::HUD_BLOCK_W, hud::HUD_BLOCK_H, hud::HUD_NUDGE;
+    using hud::PARTNER_TOP, hud::PARTNER_H, hud::PARTNER_GAP, hud::PARTNER_ROOM;
     hud_reset();
     uint8_t *base = state_image();
     static float k4[7] = {3840, 2160, 3, 38.4f, 0, 0, 0};
     static Swf swf_inv = {INVENTORY_SWF}, swf_other = {"swf/make_bolt/make_bolt.swf"},
-               swf_sub = {"swf/subtitles/subtitle_fr.swf"};
+               swf_sub = {"swf/subtitles/subtitle_fr.swf"}, swf_partner = {"swf/life_gauge/life_gauge_npc.swf"};
     static uint8_t frame_inv[RENDER_THIS + 8], frame_other[RENDER_THIS + 8], frame_sub[RENDER_THIS + 8],
-        counts[0x40], counts_inst[0x68];
-    void *q = &swf_inv;
+        frame_partner[RENDER_THIS + 8], counts[0x40], counts_inst[0x68];
+    void *q = &swf_partner;
+    memcpy(frame_partner + RENDER_THIS, &q, 8);
+    q = &swf_inv;
     memcpy(frame_inv + RENDER_THIS, &q, 8);
     q = &swf_sub;
     memcpy(frame_sub + RENDER_THIS, &q, 8);
@@ -738,6 +745,16 @@ static void hud_bottom_right_placement() {
          0x44},
         {"bottom right in a DLC: top left, raised", 1, 3, 0, 0, 0, g_frame_hud, counts, 0x22, 100, 50, 300 - 38.4f,
          150 - 186, 0x22},
+        {"bottom right: the partner's gauge's bottom, the game's gap and the room above the HUD", 1, 0, 0, 0, 0,
+         frame_partner, counts, 0x22, HUD_BLOCK_X, PARTNER_TOP + PARTNER_H, 3840 - left - HUD_BLOCK_W * 3 - nudge,
+         2160 - (HUD_BLOCK_Y - 62 + HUD_BLOCK_H + PARTNER_GAP + PARTNER_ROOM) * 3 + nudge, 0x44},
+        {"bottom right: the partner's gauge's top", 1, 0, 0, 0, 0, frame_partner, counts, 0x22, HUD_BLOCK_X,
+         PARTNER_TOP, 3840 - left - HUD_BLOCK_W * 3 - nudge,
+         2160 - (HUD_BLOCK_Y - 62 + HUD_BLOCK_H + PARTNER_GAP + PARTNER_ROOM + PARTNER_H) * 3 + nudge, 0x44},
+        {"top left: the partner's gauge raised with the HUD", 0, 0, 0, 0, 0, frame_partner, counts, 0x22, 100, 50,
+         300 - 38.4f, 150 - 186, 0x22},
+        {"bottom right in a DLC: the partner's gauge top left, raised", 1, 3, 0, 0, 0, frame_partner, counts, 0x22,
+         100, 50, 300 - 38.4f, 150 - 186, 0x22},
         {"top left: raised", 0, 0, 0, 0, 2, nullptr, g_fx, 0x22, 100, 50, 300 - 38.4f, 150 - 186, 0x22},
         {"bottom right: another SWF's top-left sprite stays", 1, 0, 0, 0, 0, g_frame_pause, counts, 0x22, 100, 50,
          300 - 38.4f, 150, 0x22},
@@ -779,6 +796,22 @@ static void hud_bottom_right_placement() {
         hud::hud_calc(k4, 0x22, in, out, counts, 0, g_frame_hud);
         check(close_to(out[1], 150 - 186) && g_calc_flags == 0x22,
               "bottom right, the game's functions unchecked: top left, raised");
+    }
+    // Whatever toward_edge is, the partner's gauge ends the game's gap and the room above the HUD's top, both moved by
+    // it.
+    game_says(base, 0, 0, true);
+    g_test_letterbox = 0;
+    static const float lifts[] = {0.0f, 30.0f, 62.0f, 120.0f};
+    for (float lift : lifts) {
+        hud::g_settings.hud_toward_edge = lift;
+        float top_in[2] = {HUD_BLOCK_X, HUD_BLOCK_Y}, bottom_in[2] = {HUD_BLOCK_X, PARTNER_TOP + PARTNER_H};
+        float top[4], bottom[4], want_top = 2160 - (HUD_BLOCK_Y - lift + HUD_BLOCK_H) * 3 + nudge;
+        hud::hud_calc(k4, 0x22, top_in, top, g_fx, 2, nullptr);
+        hud::hud_calc(k4, 0x22, bottom_in, bottom, counts, 0, frame_partner);
+        char what[160];
+        snprintf(what, sizeof what, "toward_edge %.0f: the HUD's top at %.1f (want %.1f), the partner's gap %.1f",
+                 lift, top[1], want_top, top[1] - bottom[1]);
+        check(close_to(top[1], want_top) && close_to(top[1] - bottom[1], (PARTNER_GAP + PARTNER_ROOM) * 3), what);
     }
     hud_reset();
     VirtualFree(base, 0, MEM_RELEASE);

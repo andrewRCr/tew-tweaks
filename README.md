@@ -9,7 +9,8 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
   letterbox, well below the top of the screen. With the letterbox off, the mod moves them up.
 - **The player HUD in the bottom right,** as a setting. The HUD keeps its layout and sits about as far from the bottom
   and right edges as the game puts it from the top and left. The inventory's key and gel counts move up, and the rifle
-  scope's zoom prompt moves down, to make room. The DLCs keep their own HUD where it is.
+  scope's zoom prompt moves down, to make room. A partner's health gauge, shown while one is with you, stacks above the
+  HUD. The DLCs keep their own HUD where it is.
 - **A full-screen rifle scope.** With the letterbox off the game still puts its bars up while you look through the
   rifle's scope. The mod leaves them off and enlarges the scope's image to fill the screen.
 - **Stamina as the game's newer PC version has it.** The newer PC version (checked against the Microsoft Store's,
@@ -79,8 +80,11 @@ which edge of the screen takes up any extra width or height. To put the HUD in t
 its pieces by the same amount in the layout and anchors them there, so the HUD keeps its layout and sits about as far
 from the bottom and right edges as the game puts it from the top and left (set by eye in game: a little further from
 the right edge and nearer the bottom). The inventory's key and gel counts and the rifle scope's zoom prompt, which sit
-in that corner, move up and down out of its way. The DLCs have their own HUD; the DLL asks the game whether one is
-loaded and leaves it alone.
+in that corner, move up and down out of its way. A partner's health gauge has a Flash file of its own, which the game
+puts under the HUD, aligned with its left edge; in the bottom right it goes above the HUD instead, so the two stack
+from the corner as the game stacks them (with a little more room than the game's gap, set by eye, as the match icon
+sits right under it there). The DLCs have their own HUD; the DLL asks the game whether one is loaded and leaves it
+alone.
 
 How long you can sprint comes from the game's stamina upgrade table, which gives the seconds each upgrade level adds:
 the sprint runs at full speed for 3 s plus that many, and lasts 5 s plus 1.25 times that many. The newer PC version's
@@ -188,3 +192,7 @@ is decrypted) is checked only in the game.
 - 2026-11-29, `[hud] raise` renamed `toward_edge`, outside the game, under Wine proton-11.0-3: `patch_test` passed
   183 checks in 28 cases, including the new setting read at its default, its range and in place of an old `raise`
   line; `load_test` passed with `toward_edge` in the start-up line.
+- 2026-11-30, the partner's health gauge, in game (3840x2160, letterbox off, `position=bottom_right`, chapter 6): with
+  the HUD moved, the game's placement left it mostly below the screen. Moved with it and stacked above, it sat whole
+  above the HUD, aligned with its left edge, where it measured within 2 pixels of the size worked out for it; the extra
+  room above the match icon was set by eye. It hides in the inventory, as on the pause screen.
