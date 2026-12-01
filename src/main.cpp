@@ -8,8 +8,9 @@
 //
 // What it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
 // or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
-// PC version, with its sprint times on the upgrade screen (stamina.cpp). game.hpp holds every address and signature
-// for this build of the game; settings.cpp reads TEW_Tweaks.ini.
+// PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to the 30 fps rate
+// the game was made for (drain.cpp). game.hpp holds every address and signature for this build of the game;
+// settings.cpp reads TEW_Tweaks.ini.
 //
 // The executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
 // has loaded, so a worker thread waits for the expected code to appear before changing anything.
@@ -18,6 +19,7 @@
 #include <wchar.h>
 
 #include "camera.hpp"
+#include "drain.hpp"
 #include "game.hpp"
 #include "game_state.hpp"
 #include "hud.hpp"
@@ -28,7 +30,7 @@
 #include "settings.hpp"
 #include "stamina.hpp"
 
-#define VERSION "0.5"
+#define VERSION "0.6"
 
 namespace tew {
 
@@ -50,9 +52,11 @@ static DWORD WINAPI worker(LPVOID) {
     uint32_t ts = modkit::pe_timestamp(base);
     modkit::log::line(1,
                       "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hud "
-                      "toward_edge=%.1f position=%s fullscreen_scope=%d stamina extra_base=%s log=%d",
+                      "toward_edge=%.1f position=%s fullscreen_scope=%d stamina extra_base=%s fixes "
+                      "grab_drain_30fps=%d log=%d",
                       VERSION, ts, s.fov, s.aim_fov, s.aim_distance, s.hud_toward_edge,
-                      HUD_POSITIONS[s.hud_position], s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.log);
+                      HUD_POSITIONS[s.hud_position], s.fullscreen_scope, STAMINA_NAMES[s.stamina], s.grab_drain_30fps,
+                      s.log);
     if (ts != EXPECT_TIMESTAMP) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
@@ -95,6 +99,12 @@ static DWORD WINAPI worker(LPVOID) {
     if (s.hud_toward_edge > 0.0f || s.hud_position == 1) {
         if (!hud_code_matches(base)) modkit::log::line(1, "UI code differs from the supported version; HUD unchanged");
         else hud::install(base, s);
+    }
+    if (s.grab_drain_30fps) {
+        if (!drain_code_matches(base))
+            modkit::log::line(1, "damage code differs from the supported version; drains as the game has them");
+        else
+            drain::install(base, s);
     }
     return 0;
 }

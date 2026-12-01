@@ -143,6 +143,28 @@ inline constexpr uint8_t SIG_SKILL_KEY[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 
 /// The key's format, as the game holds it.
 inline constexpr char SKILL_FMT[] = "#str_skillmenu_text_%s_lv%d_%s";
 
+// ---- Damage to the player (drain.cpp) ----------------------------------------------------------------------------
+
+/// The player's Damage: (this, ?, ?, idDeclDamage*, three more on the stack); returns the amount dealt in xmm0.
+inline constexpr uint32_t RVA_PLAYER_DAMAGE = 0x7ed120u;
+inline constexpr uint32_t RVA_PLAYER_VTABLE = 0x15d4b78u;  ///< idPlayer's vtable
+inline constexpr uint32_t RVA_BOXMAN_VTABLE = 0x16a6ec8u;  ///< idDlcBoxman2Player's (The Executioner), the same Damage
+inline constexpr int SLOT_DAMAGE = 0x280 / 8;              ///< Damage's vtable slot in both
+inline constexpr int DECL_IGNORE_SKIP = 0xc7;              ///< idDeclDamage: ignoreContinuousDamageSkip (bool)
+/// idGameLocal's slot 0x110, the game's time in milliseconds: a jump to RVA_TIME_MS with this + 0x8b128, its timer.
+inline constexpr uint32_t RVA_GAME_TIME = 0x79cb80u;
+inline constexpr uint32_t RVA_TIME_MS = 0x647e0u;  ///< a timer's time in ms: its microseconds (+8, 64-bit) / 1000
+inline constexpr int SLOT_GAME_TIME = 0x110 / 8;   ///< the game time's slot in idGameLocal's vtable
+inline constexpr int GAME_TIME_US = 0x8b130;       ///< idGameLocal: the game's time in microseconds (64-bit)
+/// Damage's first bytes.
+inline constexpr uint8_t SIG_PLAYER_DAMAGE[] = {0x48, 0x8b, 0xc4, 0x4c, 0x89, 0x40, 0x18,
+                                                0x48, 0x89, 0x50, 0x10, 0x55, 0x56, 0x57};
+/// The game time's jump: add rcx, 0x8b128, then the jmp's e9.
+inline constexpr uint8_t SIG_GAME_TIME[] = {0x48, 0x81, 0xc1, 0x28, 0xb1, 0x08, 0x00, 0xe9};
+/// The timer's ms: mov r8, [rcx + 8], then the divide by 1000's constant.
+inline constexpr uint8_t SIG_TIME_MS[] = {0x4c, 0x8b, 0x41, 0x08, 0x48, 0xb8, 0x77, 0xbe,
+                                          0x9f, 0x1a, 0x2f, 0xdd, 0x24, 0x06, 0x49, 0xf7};
+
 // ---- Checks (game.cpp) -------------------------------------------------------------------------------------------
 
 /// The camera's two functions and their calls, each call aimed at its function.
@@ -159,5 +181,11 @@ bool stamina_code_matches_at(const uint8_t *base, uint64_t loaded_at);
 inline bool stamina_code_matches(const uint8_t *base) { return stamina_code_matches_at(base, (uint64_t)base); }
 /// The upgrade screen's key function, and its key format where it expects it.
 bool skill_code_matches(const uint8_t *base);
+/// The player's Damage, both vtable slots pointing at it, and the game time's slot, jump and timer, so the time is the
+/// 64-bit microseconds at GAME_TIME_US.
+/// @param loaded_at where the image was loaded when the slots were written (in the game, base)
+bool drain_code_matches_at(const uint8_t *base, uint64_t loaded_at);
+/// drain_code_matches_at for the image as loaded at base: the running game.
+inline bool drain_code_matches(const uint8_t *base) { return drain_code_matches_at(base, (uint64_t)base); }
 
 }  // namespace tew

@@ -1,6 +1,6 @@
 # TEW_Tweaks
 
-Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
+Tweaks for The Evil Within on Steam, set in an ini. Version 0.6 has six:
 
 - **Field of view.** With the letterbox off the game's camera is tight: 65 degrees horizontally, and 48 while aiming
   a gun with the camera pulled in to 10 units from the character, so the character's head and body can leave the
@@ -17,6 +17,11 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
   1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at full speed
   (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the same way, and
   can make it on every difficulty. The upgrade screen shows the matching sprint times, as that version's does.
+- **A fix for grabs draining health too fast above 30 fps.** While an enemy holds you, from the moment it grabs you
+  until you break free or are bitten, the game takes a fixed amount of health every frame, an amount set for the 30
+  frames a second the game was designed for. Above 30 the drain speeds up with the frame rate: twice as fast at 60 (on
+  Nightmare, 45 health a second instead of 22.5), nearly five times as fast at 144. The mod keeps it at the speed the
+  game was designed for at any frame rate; at 30 fps or below nothing changes.
 
 ## Settings
 
@@ -31,6 +36,7 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.5 has five:
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
 | `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
+| `grab_drain_30fps` | 1   | 0        | `[fixes]`: a bug fix. 1 keeps the health drain while an enemy holds you at the speed the game was designed for, its speed at 30 fps, at any frame rate (above 30 the game drains faster with the frame rate: twice as fast at 60, nearly five times at 144; at 30 or below it makes no difference); 0 as the game has it |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI and the scope's timing |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
@@ -99,6 +105,14 @@ version adds a second set with 2 s more and shows it while its table applies. Th
 asks for each text's key: while the newer table is set, the stamina levels' times are answered with that version's
 text for the game's language, which the menu shows as it is.
 
+While an enemy holds the player, the game applies a damage type to the player once every game frame, a fixed amount
+each time. The engine guards against repeated damage (a repeat within 1.5 s counts only beyond the largest hit in
+that time), but these damage types switch the guard off, so the drain follows the frame rate. The game reaches the
+player's damage function through the player's table of virtual functions, and the DLL puts its own function in that
+slot. For a damage type with the guard off, a repeat in a later frame goes through only once a 30th of a second of
+game time has built up since the last one that did, so at 60 fps every other one is held back and the drain runs as it
+does at 30. Single hits, such as the bite that ends a grab, and all other damage go through unchanged.
+
 The executable's code is encrypted on disk by Steam's DRM and decrypted as the game starts, after the DLL has
 loaded. The DLL waits for the expected code to appear, then makes its changes. Each part checks its own code and is
 left out, with a line in the log, if that code differs.
@@ -121,6 +135,7 @@ ini into `build/`. The source, a file per concern:
 | `src/camera.cpp` | The field of view and the aim's distance. |
 | `src/hud.cpp` | The HUD's height and position, and the full-screen rifle scope. |
 | `src/stamina.cpp` | Stamina, and the upgrade screen's sprint times. |
+| `src/drain.cpp` | Grabs' health drain, paced to the 30 fps rate. |
 | `src/modkit/` | A copy of modkit (MIT, its own `LICENSE`): the log, memory reads, hooking, code checks and ini reading this mod shares with others. Its `STAMP` holds modkit's version and the hash of the copied files; the copy isn't edited here. |
 
 Tests, run outside the game (under Wine when not on Windows), with one command:
@@ -128,8 +143,9 @@ Tests, run outside the game (under Wine when not on Windows), with one command:
     python3 tests/run.py <x86_64-w64-mingw32-clang++> [--image <memory image of the running game's EvilWithin.exe>]
 
 It checks the modkit copy against its `STAMP`, builds the DLL and both tests, and runs them. `patch_test` checks the
-camera mode rules, the HUD and scope rules, the stamina table, the settings, the hooks, each part's install and the
-code checks on made-up images (and, given one, on the real code), one named case per function;
+camera mode rules, the HUD and scope rules, the stamina table, the grab drain's pacing at each frame rate, the
+settings, the hooks, each part's install and the code checks on made-up images (and, given one, on the real code), one
+named case per function;
 `build/patch_test.exe [--image <file>] [case ...]` runs some alone. `load_test` loads the DLL from a folder of its own
 with a test ini (`fov=70`, `aim_fov=60`, `aim_distance=5`, `log=1`), checks that `DirectInput8Create` reaches the
 system's dinput8, and checks the log. The start-up thread's order (which part installs when, after the game's code
@@ -196,3 +212,14 @@ is decrypted) is checked only in the game.
   the HUD moved, the game's placement left it mostly below the screen. Moved with it and stacked above, it sat whole
   above the HUD, aligned with its left edge, where it measured within 2 pixels of the size worked out for it; the extra
   room above the match icon was set by eye. It hides in the inventory, as on the pause screen.
+- 2026-11-30, the grab drain unmodded, in game (Nightmare, a village enemy's grab): the drain while held, a damage
+  type the game calls choking, took 0.75 health every 33.3 ms at 30 fps (`r_swapInterval -2`) and 0.75 every 16.7 ms
+  at 60 (`-1`): 22.5 and 45 health a second, with the engine's guard against repeated damage switched off for it.
+- 2026-11-30, 0.6 outside the game, under Wine proton-11.0-3: `patch_test` passed 220 checks in 33 cases, including
+  the partner's gauge above the HUD at each `toward_edge`, the drain's pacing from 20 to 144 fps and with two drains
+  at once, its install through both players' vtable slots, the new setting, and the damage code and game time checked
+  against the game's code; `load_test` passed; two builds gave the same bytes.
+- 2026-11-30, the grab drain fix in game (60 fps, Nightmare, a village enemy's grab), with a test build of this code
+  that also logged each hit (the setting then named `grab_drain`): the choking drain landed 60 times in 2.0 s, 33.9 ms
+  apart on average, 22.1 health a second against 45 unmodded, and the log named choking as the drain it paced. It felt
+  better in play.

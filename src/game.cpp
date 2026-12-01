@@ -50,4 +50,18 @@ bool skill_code_matches(const uint8_t *base) {
     return modkit::bytes_at(base, RVA_SKILL_FMT, (const uint8_t *)SKILL_FMT, sizeof SKILL_FMT);
 }
 
+bool drain_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    uint64_t slot;
+    uint32_t to;
+    if (!modkit::bytes_at(base, RVA_PLAYER_DAMAGE, SIG_PLAYER_DAMAGE) ||
+        !modkit::bytes_at(base, RVA_GAME_TIME, SIG_GAME_TIME) || !modkit::bytes_at(base, RVA_TIME_MS, SIG_TIME_MS))
+        return false;
+    static const uint32_t vtables[] = {RVA_PLAYER_VTABLE, RVA_BOXMAN_VTABLE};
+    for (uint32_t vt : vtables)
+        if (!modkit::read(base + vt + 8 * SLOT_DAMAGE, &slot) || slot != loaded_at + RVA_PLAYER_DAMAGE) return false;
+    if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TIME, &slot) || slot != loaded_at + RVA_GAME_TIME)
+        return false;
+    return modkit::rel32_target(base, RVA_GAME_TIME + sizeof SIG_GAME_TIME - 1, &to) && to == RVA_TIME_MS;
+}
+
 }  // namespace tew

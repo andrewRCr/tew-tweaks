@@ -22,6 +22,7 @@ Settings read_settings(const wchar_t *path) {
     s.fullscreen_scope = get_int(path, L"hud", L"fullscreen_scope", s.fullscreen_scope) != 0;
     // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival.
     s.stamina = get_choice(path, L"stamina", L"extra_base", stamina, 3, 1);
+    s.grab_drain_30fps = get_int(path, L"fixes", L"grab_drain_30fps", s.grab_drain_30fps) != 0;
     s.log = get_int(path, L"main", L"log", 1);
     return s;
 }
