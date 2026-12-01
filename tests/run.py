@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+
 # run.py: build TEW_Tweaks and run every test
 #
 #   run.py <x86_64-w64-mingw32-clang++> [--image <EvilWithin memory image>] [--wine <wine>]
@@ -7,6 +9,7 @@
 # load_test.exe into build/; runs the patch test (with --image, also against the real game's code) and the load test,
 # which loads the built DLL from a folder of its own holding a test TEW_Tweaks.ini. the tests run under Wine when not
 # on Windows (wine from PATH, or --wine; WINEPREFIX as set in the environment). exit status 0 if everything passes.
+
 import hashlib
 import os
 import re
