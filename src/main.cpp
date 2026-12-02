@@ -33,7 +33,7 @@
 #include "settings.hpp"
 #include "stamina.hpp"
 
-#define VERSION "0.7"
+#define VERSION "1.0"
 
 namespace tew {
 
