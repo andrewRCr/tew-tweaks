@@ -358,6 +358,10 @@ static void h_lbforce(uint8_t *ctl, float now) {
     last = cur;
 }
 
+bool ui_calls_needed(const Settings &s) {
+    return s.hud_toward_edge > 0.0f || s.hud_position == 1 || s.fullscreen_scope;
+}
+
 bool install(uint8_t *base, const Settings &s) {
     g_settings = s;
     g_letterbox = (const volatile int *)(base + RVA_LETTERBOX);
@@ -370,9 +374,10 @@ bool install(uint8_t *base, const Settings &s) {
         g_settings.hud_toward_edge = 0.0f;
         g_settings.hud_position = 0;
     }
-    modkit::log::line(1, !ok                           ? "couldn't redirect the UI calls; HUD unchanged"
-                         : g_settings.hud_position == 1 ? "HUD in the bottom right"
-                                                        : "HUD raise on");
+    modkit::log::line(1, !ok                                 ? "couldn't redirect the UI calls; HUD unchanged"
+                         : g_settings.hud_position == 1       ? "HUD in the bottom right"
+                         : g_settings.hud_toward_edge > 0.0f ? "HUD raise on"
+                                                              : "UI calls redirected for the scope; HUD unchanged");
     return ok;
 }
 

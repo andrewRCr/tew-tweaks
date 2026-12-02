@@ -1063,6 +1063,28 @@ static void install_hud() {
     hud_reset();
 }
 
+static void hud_ui_calls_for_the_scope() {
+    Settings s;
+    check(hud::ui_calls_needed(s), "the UI calls: needed at the defaults");
+    s.hud_toward_edge = 0.0f;
+    check(hud::ui_calls_needed(s), "the UI calls: needed for the full-screen scope with the HUD left where it is");
+    s.fullscreen_scope = 0;
+    check(!hud::ui_calls_needed(s), "the UI calls: not needed with the HUD left where it is and the scope's bars kept");
+    s.hud_position = 1;
+    check(hud::ui_calls_needed(s), "the UI calls: needed for the bottom right at toward_edge=0");
+    s.hud_position = 0, s.hud_toward_edge = 1.0f;
+    check(hud::ui_calls_needed(s), "the UI calls: needed for any raise");
+    uint8_t *base = hud_image();
+    s = Settings();
+    s.hud_toward_edge = 0.0f;
+    capture_log();
+    bool ok = hud::install(base, s);
+    modkit::log::close();
+    check(ok && strstr(g_log_text, " UI calls redirected for the scope; HUD unchanged\n") != nullptr,
+          "install (toward_edge=0, top_left): logs that the UI calls serve the scope alone");
+    hud_reset();
+}
+
 static void install_scope() {
     uint8_t *base = new_image(RVA_LB_FORCE + 0x1000);
     memcpy(base + RVA_LB_FORCE, SIG_LB_FORCE, sizeof SIG_LB_FORCE);
@@ -1596,6 +1618,7 @@ static const Case CASES[] = {
     CASE(install_camera),
     CASE(install_hud),
     CASE(install_scope),
+    CASE(hud_ui_calls_for_the_scope),
     CASE(install_stamina),
     CASE(drain_paced_at_each_frame_rate),
     CASE(drain_leaves_other_hits),

@@ -84,12 +84,6 @@ static DWORD WINAPI worker(LPVOID) {
         modkit::log::line(1, "camera code differs from the supported version; field of view unchanged");
     else
         camera_on = camera::install(base, s);
-    if (s.fullscreen_scope) {
-        if (!lb_code_matches(base))
-            modkit::log::line(1, "letterbox code differs from the supported version; scope as the game has it");
-        else
-            hud::install_scope(base, s);
-    }
     bool game_fns = stamina_code_matches(base);  // before the stamina call is redirected
     game_state::init(base, game_fns);
     if (s.hud_position == 1 && !game_fns)
@@ -100,9 +94,18 @@ static DWORD WINAPI worker(LPVOID) {
         else
             stamina::install(base, s);
     }
-    if (s.hud_toward_edge > 0.0f || s.hud_position == 1) {
+    bool ui_on = false;  // the scope goes by the UI calls: they stretch its image and say when it is drawn
+    if (hud::ui_calls_needed(s)) {
         if (!hud_code_matches(base)) modkit::log::line(1, "UI code differs from the supported version; HUD unchanged");
-        else hud::install(base, s);
+        else ui_on = hud::install(base, s);
+    }
+    if (s.fullscreen_scope) {
+        if (!lb_code_matches(base))
+            modkit::log::line(1, "letterbox code differs from the supported version; scope as the game has it");
+        else if (!ui_on)
+            modkit::log::line(1, "no UI calls to draw the scope by; scope as the game has it");
+        else
+            hud::install_scope(base, s);
     }
     if (s.grab_drain_30fps) {
         if (!drain_code_matches(base))
