@@ -13,10 +13,11 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.7 has seven:
   HUD. The DLCs keep their own HUD where it is.
 - **A full-screen rifle scope.** With the letterbox off the game still puts its bars up while you look through the
   rifle's scope. The mod leaves them off and enlarges the scope's image to fill the screen.
-- **Stamina as the game's newer PC version has it.** The newer PC version (checked against the Microsoft Store's,
-  1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at full speed
-  (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the same way, and
-  can make it on every difficulty. The upgrade screen shows the matching sprint times, as that version's does.
+- **Stamina as the game's newer (non-Steam) PC version has it.** The newer PC version (checked against the Microsoft
+  Store's, 1.4.0.0) gives more stamina on Casual and Survival: at every stamina upgrade level, 2 s more sprinting at
+  full speed (5 s instead of 3 before any upgrade) and 2.5 s more stamina in all. The mod makes the same change, the
+  same way, and can make it on every difficulty. The upgrade screen shows the matching sprint times, as that version's
+  does.
 - **A fix for enemy grabs draining health too fast.** At frame rates above 30 fps, enemy grabs drain your health
   faster than intended: twice as fast at 60, nearly five times at 144. The mod keeps the intended speed at any frame
   rate.
@@ -38,7 +39,7 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.7 has seven:
 | `toward_edge`  | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD this much toward its edge of the screen (up at `top_left`, down at `bottom_right`), in units of a 720-line screen (a letterbox bar is 104 at 16:9), up to 360 |
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
-| `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it, unmodded |
+| `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer (non-Steam) PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it, unmodded |
 | `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 off |
 | `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, up to 500 |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI, the scope's timing and each press the trigger buffer holds or passes over |
@@ -57,6 +58,10 @@ executable and its code before changing anything, and says so in its log.
 - On Linux or Steam Deck (Proton), also set the game's launch options to `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 
 To remove it, delete `dinput8.dll`, `TEW_Tweaks.ini` and `TEW_Tweaks.log`.
+
+It works alongside [EvilWithinFix](https://github.com/TheBiemGamer/EvilWithinFix) (ultrawide, borderless window and
+more), which changes none of the code this mod does (tested with its v1.2.0, 2026-12-01). Both can widen the field of
+view: use one, or the two multiply.
 
 ## How it works
 
@@ -256,3 +261,8 @@ is decrypted) is checked only in the game.
   ms after aim, the spread still wide) and felt wrong, and in a grab; holds now start only in the gun aim or a scope,
   and with that build a tap while drawing was dropped, as unmodded, and a tap just after raising a gun already in hand
   fired 115 ms after being let go, with the spread settled.
+- 2026-12-01, 0.7 in game alongside EvilWithinFix v1.2.0 (its ini at defaults except no borderless window and no
+  console-setting tweaks; 3840x2160, 16:9, so its ultrawide change did nothing): both loaded. Its log showed all five
+  of its code hooks placed; this mod's showed every part installed, the stamina setup run and the scope image
+  stretched, and everything looked and played as without it. EvilWithinFix's cutscene-bar setting also removes the
+  bars on the pause and title screens. Not tested at an ultrawide resolution.
