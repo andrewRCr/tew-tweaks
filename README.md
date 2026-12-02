@@ -32,21 +32,21 @@ Tweaks for The Evil Within on Steam, set in an ini. Version 0.7 has seven:
 
 | Setting        | Default | Unmodded | What it sets                                                                 |
 |----------------|---------|----------|------------------------------------------------------------------------------|
-| `fov`          | 78      | 65       | Horizontal field of view of the standard camera; every other mode that isn't an aim moves with it in proportion, up to this view |
-| `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun; other aims narrower than the standard camera move with it in proportion, up to the standard view |
-| `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10) |
-| `toward_edge`  | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD this much toward its edge of the screen (up at `top_left`, down at `bottom_right`), in units of a 720-line screen (a letterbox bar is 104 at 16:9) |
+| `fov`          | 78      | 65       | Horizontal field of view of the standard camera, 40 to 120 (0 off); every other mode that isn't an aim moves with it in proportion, up to this view |
+| `aim_fov`      | 68      | 48       | Horizontal field of view while aiming a gun, 30 to 120 (0 off); other aims narrower than the standard camera move with it in proportion, up to the standard view |
+| `aim_distance` | 25      | 0        | Added to the camera's distance from the character while aiming (the gun aim's is 10), up to 85, which puts it as far back as the standard view's 95 |
+| `toward_edge`  | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD this much toward its edge of the screen (up at `top_left`, down at `bottom_right`), in units of a 720-line screen (a letterbox bar is 104 at 16:9), up to 360 |
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
-| `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it |
-| `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 as the game has it |
-| `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, as the game has it (up to 500) |
+| `extra_base`   | casual_survival | off | `[stamina]`: stamina as the game's newer PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it, unmodded |
+| `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 off |
+| `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, up to 500 |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI, the scope's timing and each press the trigger buffer holds or passes over |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is
 wider: at the defaults sneaking (75 unmodded) and climbing stairs (70) come to 78 with walking, and ladders keep 80.
 The throwable aim, which the game keeps at the standard view, follows it. Scopes (modes under 25 degrees) are left
-alone. 0 leaves a setting as the game has it.
+alone. A number at 0 turns its setting off.
 
 ## Install
 

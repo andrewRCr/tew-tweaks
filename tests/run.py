@@ -39,6 +39,42 @@ def modkit_copy_ok():
     return bool(m) and h.hexdigest() == m.group(1)
 
 
+def ini_defaults_match():
+    """each setting in the shipped TEW_Tweaks.ini states its default on the line above it, and that default is both the
+    value shipped and the one settings.hpp gives a missing line; every setting in settings.hpp is in the ini"""
+    with open(os.path.join(PROJECT, 'src', 'settings.hpp')) as f:
+        hpp = f.read()
+    names = {(m.group(1), m.group(2)): re.findall(r'"([^"]*)"', m.group(3))
+             for m in re.finditer(r"/// \[(\w+)\] (\w+)'s names.*\n.*\{([^}]*)\}", hpp)}
+    code = {}
+    for m in re.finditer(r'^\s+(float|int|bool) \w+ = ([^;]+);\s+///< \[(\w+)\] (\w+)\b', hpp, re.M):
+        kind, init, key = m.group(1), m.group(2), (m.group(3), m.group(4))
+        if kind == 'bool':
+            code[key] = '1' if init == 'true' else '0'
+        elif key in names:
+            code[key] = names[key][int(init)]
+        else:
+            code[key] = f'{float(init.rstrip("f")):g}'
+    stated, shipped, section, prev = {}, {}, None, ''
+    with open(os.path.join(PROJECT, 'TEW_Tweaks.ini')) as f:
+        for line in f.read().splitlines():
+            if line.startswith('['):
+                section = line.strip('[]')
+            elif line and not line.startswith(';'):
+                key, value = line.split('=', 1)
+                m = re.match(r'; Default: (\S+) \| ', prev)
+                stated[(section, key)] = m.group(1) if m else None
+                shipped[(section, key)] = value
+            prev = line
+    ok = True
+    for key in sorted(set(code) | set(shipped)):
+        got = (stated.get(key), shipped.get(key), code.get(key))
+        if None in got or len(set(got)) != 1:
+            print(f'      [{key[0]}] {key[1]}: stated {got[0]}, shipped {got[1]}, settings.hpp {got[2]}')
+            ok = False
+    return ok
+
+
 def windows_path(path):
     return path if os.name == 'nt' else 'Z:' + path.replace('/', '\\')
 
@@ -63,6 +99,12 @@ def main():
     print(f'{"ok  " if ok else "FAIL"}  src/modkit matches its STAMP', flush=True)
     if not ok:
         failed.append('modkit copy')
+
+    ok = ini_defaults_match()
+    print(f'{"ok  " if ok else "FAIL"}  TEW_Tweaks.ini states each default, as shipped and as settings.hpp has it',
+          flush=True)
+    if not ok:
+        failed.append('ini defaults')
 
     out = os.path.join(PROJECT, 'build')
     subprocess.run([sys.executable, '-I', os.path.join(PROJECT, 'build.py'), cxx, out], check=True)

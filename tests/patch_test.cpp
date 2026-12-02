@@ -717,6 +717,45 @@ static void settings_read_toward_edge() {
     DeleteFileW(path);
 }
 
+// the camera settings and the log level held to their ranges; 0 or less turns a field of view off
+static void settings_read_camera_ranges() {
+    wchar_t tmp[MAX_PATH], path[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    _snwprintf(path, MAX_PATH, L"%lstew_tweaks_patch_test.ini", tmp);
+    struct {
+        const wchar_t *section, *key, *value;
+        float want;
+    } values[] = {{L"fov", L"fov", L"90", 90},         {L"fov", L"fov", L"0", 0},
+                  {L"fov", L"fov", L"-10", 0},        {L"fov", L"fov", L"20", 40},
+                  {L"fov", L"fov", L"200", 120},      {L"fov", L"fov", L"x", 78},
+                  {L"fov", L"aim_fov", L"50", 50},    {L"fov", L"aim_fov", L"0", 0},
+                  {L"fov", L"aim_fov", L"10", 30},    {L"fov", L"aim_fov", L"150", 120},
+                  {L"fov", L"aim_distance", L"40", 40}, {L"fov", L"aim_distance", L"0", 0},
+                  {L"fov", L"aim_distance", L"-5", 0},  {L"fov", L"aim_distance", L"300", 85},
+                  {L"main", L"log", L"2", 2},          {L"main", L"log", L"7", 2},
+                  {L"main", L"log", L"-1", 0},         {nullptr, nullptr, nullptr, 0}};
+    for (const auto &v : values) {
+        DeleteFileW(path);
+        if (v.key) WritePrivateProfileStringW(v.section, v.key, v.value, path);
+        else WritePrivateProfileStringW(L"hud", L"position", L"top_left", path);
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path);
+        Settings s = read_settings(path);
+        if (!v.key) {  // a file without them: the shipped values
+            check(close_to(s.fov, 78) && close_to(s.aim_fov, 68) && close_to(s.aim_distance, 25) && s.log == 1,
+                  "fov, aim_fov, aim_distance and log missing read as 78, 68, 25 and 1");
+            continue;
+        }
+        float got = !wcscmp(v.key, L"fov")       ? s.fov
+                    : !wcscmp(v.key, L"aim_fov") ? s.aim_fov
+                    : !wcscmp(v.key, L"log")     ? (float)s.log
+                                                 : s.aim_distance;
+        char what[96];
+        snprintf(what, sizeof what, "%ls=%ls reads as %.0f (want %.0f)", v.key, v.value, got, v.want);
+        check(close_to(got, v.want), what);
+    }
+    DeleteFileW(path);
+}
+
 // the HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's far
 // corner lands as far from the bottom and right edges as the game puts its near corner from the top and left. the
 // game functions say main story (type 0) or a DLC (3).
@@ -1549,6 +1588,7 @@ static const Case CASES[] = {
     CASE(stamina_leaves_an_unknown_table),
     CASE(settings_read_extra_base),
     CASE(settings_read_toward_edge),
+    CASE(settings_read_camera_ranges),
     CASE(hud_bottom_right_placement),
     CASE(upgrade_text_by_language),
     CASE(upgrade_screen_code_match),

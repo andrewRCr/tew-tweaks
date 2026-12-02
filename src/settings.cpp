@@ -8,14 +8,23 @@
 
 namespace tew {
 
+// a field of view: 0 or less is off (0); anything else is held to lo..FOV_MAX
+static float fov_in(float v, float lo) {
+    if (!(v > 0.0f)) return 0.0f;
+    if (v < lo) return lo;
+    return v > FOV_MAX ? FOV_MAX : v;
+}
+
 Settings read_settings(const wchar_t *path) {
     using namespace modkit::ini;
     static const wchar_t *const positions[] = {L"top_left", L"bottom_right"};
     static const wchar_t *const stamina[] = {L"off", L"casual_survival", L"all"};
     Settings s;
-    s.fov = get_float(path, L"fov", L"fov", s.fov);
-    s.aim_fov = get_float(path, L"fov", L"aim_fov", s.aim_fov);
+    s.fov = fov_in(get_float(path, L"fov", L"fov", s.fov), FOV_MIN);
+    s.aim_fov = fov_in(get_float(path, L"fov", L"aim_fov", s.aim_fov), AIM_FOV_MIN);
     s.aim_distance = get_float(path, L"fov", L"aim_distance", s.aim_distance);
+    if (!(s.aim_distance >= 0.0f)) s.aim_distance = 0.0f;
+    if (s.aim_distance > AIM_DISTANCE_MAX) s.aim_distance = AIM_DISTANCE_MAX;
     s.hud_toward_edge = get_float(path, L"hud", L"toward_edge", s.hud_toward_edge);
     if (!(s.hud_toward_edge >= 0.0f)) s.hud_toward_edge = 0.0f;
     if (s.hud_toward_edge > 360.0f) s.hud_toward_edge = 360.0f;
@@ -27,7 +36,9 @@ Settings read_settings(const wchar_t *path) {
     s.trigger_buffer_ms = get_int(path, L"gunplay", L"trigger_buffer_ms", s.trigger_buffer_ms);
     if (s.trigger_buffer_ms < 0) s.trigger_buffer_ms = 0;
     if (s.trigger_buffer_ms > 500) s.trigger_buffer_ms = 500;
-    s.log = get_int(path, L"main", L"log", 1);
+    s.log = get_int(path, L"main", L"log", s.log);
+    if (s.log < 0) s.log = 0;
+    if (s.log > 2) s.log = 2;
     return s;
 }
 
