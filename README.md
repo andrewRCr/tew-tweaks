@@ -2,18 +2,26 @@
 
 Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
 
-- **Field of view.** A wider camera, with a setting of its own while you aim a gun and the aim camera further back, so
-  your character stays on screen with the letterbox off.
-- **The HUD's place.** With the letterbox off, the health and stamina bars, matches and ammo move up toward the corner,
-  or to the bottom right of the screen.
-- **A full-screen rifle scope.** With the letterbox off, the scope keeps the bars off too, and its image fills the
-  screen.
-- **More stamina, as the game's newer (non-Steam) PC version has it:** 2 s more sprinting at full speed at every
-  upgrade level, on Casual and Survival as that version does, or on every difficulty, with the upgrade screen to match.
-- **Enemy grabs drain health at the intended speed.** Above 30 fps grabs drain your health too fast (twice as fast at
-  60); the mod keeps the 30 fps rate at any frame rate.
-- **A trigger buffer.** While you aim, a shot pressed a moment before the gun is ready still fires as soon as it is
-  ready, rather than being lost.
+- **Field of view:** separate horizontal FOV for both the standard camera and when aiming a weapon, as well as
+  adjustable camera distance when aiming (mod defaults: 65 → 78 `fov`; 48 → 68 `aim_fov`; 0 → 25 `aim_distance`);
+  camera modes that scale wider than the standard view are clamped appropriately (e.g., crouched, climbing stairs,
+  ladders), and rifle scopes are left alone.
+- **HUD repositioning:** the player HUD (health, stamina, match/ammo count) is raised to a more natural height when
+  playing without the game's letterboxing (black bars); it can also be re-anchored to the bottom-right of the screen
+  rather than the top-left (mod defaults: raised, `top_left`). Partner HUD and other UI elements are adjusted
+  accordingly. The height position follows the game's letterboxing: it adjusts live. Bottom-right
+  anchoring does not impact DLC.
+- **Fullscreen scopes:** in the unmodded game, the letterboxing applies to the rifle scopes even when otherwise
+  disabled; this option removes the bars there and fills the screen with the scope instead (mod default: enabled).
+- **Updated base stamina:** in the newer official game builds (non-Steam), the developers addressed a common gameplay
+  complaint by raising the player's base stamina from 3 → 5 seconds (with upgrades scaling accordingly); the mod
+  ports this change, with the upgrade screen to match (by default, as in the updated official game, this only applies
+  to Casual and Survival difficulties; adjustable).
+- **Enemy grab health drain FPS fix:** choking/strangling attacks that drain your health over time (until you shake
+  free) no longer scale with frame rate, staying at the intended 30 FPS drain speed (mod default: enabled).
+- **Gunplay responsiveness:** in the unmodded game, a "fire" input pressed and released while aiming, before the gun
+  is ready (still being raised, or recovering from the last shot), is dropped rather than queued; this option buffers
+  that input and the gun fires as soon as it's ready (mod default: 150 ms buffer; not for hip fire or the crossbow).
 
 ## What it needs
 
