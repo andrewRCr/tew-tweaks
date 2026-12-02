@@ -23,7 +23,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = 'TEW_Tweaks'
-TESTED_DLL = '50779ccf27245245094e6b29301e912cdd024227ffb4e46fef1ea9938ef41d0e'  # 1.0, tested in game
+TESTED_DLL = '68fbea28821a70511ba7ef925efbe369187caf172651513f2e36843357cd3679'  # 1.0, tested in game
 RUNTIME_NOTICE = os.path.join('x86_64-w64-mingw32', 'share', 'mingw32', 'COPYING.MinGW-w64-runtime.txt')
 LEGACY_LLVM = '==============================================================================\nLegacy LLVM License'
 WIDTH = 100
