@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1 (unreleased)
+## 1.1 (2026-12-03)
 
 - Changed: TEW_Tweaks is now `TEW_Tweaks.asi`, loaded by Ultimate ASI Loader, which comes in the zip as `dinput8.dll`
   and loads other ASI mods for the game too. To update, extract the zip into the game's folder: the loader replaces

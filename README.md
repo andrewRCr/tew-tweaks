@@ -77,9 +77,9 @@ alone. A number at 0 turns its setting off.
 
 ## Tested
 
-Version 1.0 was tested on the Steam version's last update with the letterbox off, on Nightmare saves in the main
-story: on Linux under Proton 11.0 at 3840x2160 (16:9) and 60 fps, and on Windows 11 at 2560x1440 (16:9). Version 0.7,
-which patches the game in the same places, was also tested alongside EvilWithinFix v1.2.0.
+Version 1.1 was tested on the Steam version's last update with the letterbox off, on Nightmare saves in the main
+story: on Linux under Proton 11.0 at 3840x2160 (16:9) and 60 fps, with the bundled loader, without it (renamed to
+`dinput8.dll`), and alongside EvilWithinFix 1.3.1; and on Windows 11 at 2560x1440 (16:9) with the bundled loader.
 
 Not tested: other resolutions and aspect ratios (ultrawide among them), and the DLCs. The upgrade screen's
 new sprint times were seen in game in English only; the other six languages' text was checked against the newer
