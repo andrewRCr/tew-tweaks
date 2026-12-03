@@ -4,10 +4,9 @@
 //
 //   buffer_test.exe [case ...]
 //
-// buffer.cpp is compiled into this file, so a case can reach its own state, and with it camera.cpp and
-// game_state.cpp, whose gun aim and story time the cases set
+// buffer.cpp is compiled into this file, so a case can reach its own state, and with it camera.cpp, whose gun aim the
+// cases set
 
-#include "core/game_state.cpp"
 #include "features/buffer.cpp"
 #include "features/camera.cpp"
 
@@ -187,7 +186,7 @@ static void buffer_code_match_and_install() {
     g_in_hand = g_weapon;
     buffer::g_hold = {};
     buffer::g_shots = 0;
-    game_state::g_main_story_at = 0;
+    game_state::init(base, true);
     camera::g_gun_aim = true;
     const uint32_t FA = BUTTON_FIRE | BUTTON_AIM, A = BUTTON_AIM;
     capture_log();
@@ -233,7 +232,6 @@ static void buffer_code_match_and_install() {
         memcpy(g_weapon_decl + DECL_WEAPON_KIND, &c.kind, 4);
         game_says(base, 2, c.type, true);
         memcpy(base + RVA_GAME, &game, 8);
-        game_state::g_main_story_at = 0;
         g_in_hand = c.in_hand;
         camera::g_gun_aim = c.gun_aim;
         buffer_cmd(fn, game, t, FA);
