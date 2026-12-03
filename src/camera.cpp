@@ -21,9 +21,9 @@
 #include <string.h>
 
 #include "game.hpp"
-#include "modkit/hook.hpp"
-#include "modkit/log.hpp"
-#include "modkit/mem.hpp"
+#include "arc-modkit/hook.h"
+#include "arc-modkit/log.h"
+#include "arc-modkit/mem.h"
 
 namespace tew::camera {
 

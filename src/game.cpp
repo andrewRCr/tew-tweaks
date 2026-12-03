@@ -4,7 +4,7 @@
 
 #include "game.hpp"
 
-#include "modkit/check.hpp"
+#include "arc-modkit/check.h"
 
 namespace tew {
 

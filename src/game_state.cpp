@@ -8,7 +8,7 @@
 #include <windows.h>
 
 #include "game.hpp"
-#include "modkit/mem.hpp"
+#include "arc-modkit/mem.h"
 
 namespace tew::game_state {
 

@@ -24,8 +24,8 @@
 
 #include "game.hpp"
 #include "game_state.hpp"
-#include "modkit/log.hpp"
-#include "modkit/mem.hpp"
+#include "arc-modkit/log.h"
+#include "arc-modkit/mem.h"
 
 namespace tew::drain {
 

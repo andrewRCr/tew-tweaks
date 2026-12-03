@@ -4,7 +4,7 @@
 
 #include "settings.hpp"
 
-#include "modkit/ini.hpp"
+#include "arc-modkit/ini.h"
 
 namespace tew {
 

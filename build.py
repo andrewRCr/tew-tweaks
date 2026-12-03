@@ -5,9 +5,9 @@
 #
 #   build.py <x86_64-w64-mingw32-clang++> [out dir]
 #
-# the compiler is llvm-mingw's (UCRT). out (default build/): dinput8.dll, built from src/*.cpp in name order (modkit's
-# copy in src/modkit/) with no PE timestamp, so the same compiler gives the same bytes, and TEW_Tweaks.ini. prints
-# each file's sha256 and the DLL's imports and exports, read back from the written file.
+# the compiler is llvm-mingw's (UCRT). out (default build/): dinput8.dll, built from src/*.cpp in name order
+# (arc-modkit's copy in src/arc-modkit/) with no PE timestamp, so the same compiler gives the same bytes, and
+# TEW_Tweaks.ini. prints each file's sha256 and the DLL's imports and exports, read back from the written file.
 
 import hashlib
 import os
