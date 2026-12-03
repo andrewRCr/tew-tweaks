@@ -27,21 +27,28 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
 
 - The Evil Within on Steam, at its last update (2018). On any other version, such as the Microsoft Store's, the mod
   changes nothing, and its log says so.
-- Windows, or Linux and Steam Deck through Proton. No loader: the game loads the mod's `dinput8.dll` itself.
+- Windows, or Linux and Steam Deck through Proton. The zip includes Ultimate ASI Loader as `dinput8.dll`, which loads
+  `TEW_Tweaks.asi` and any other ASI mods.
 
 ## Install
 
-- Copy `dinput8.dll` and `TEW_Tweaks.ini` into the game's folder, beside `EvilWithin.exe`.
+- Extract the zip into the game's folder, beside `EvilWithin.exe`. If you have edited `TEW_Tweaks.ini`, keep yours
+  when asked; a line it lacks takes its default.
 - On Linux or Steam Deck (Proton), also set the game's launch options to `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 
-To remove it, delete `dinput8.dll`, `TEW_Tweaks.ini` and `TEW_Tweaks.log`, and the launch options if you set them.
+Without a loader: rename `TEW_Tweaks.asi` to `dinput8.dll` and leave out the bundled `dinput8.dll`. Other ASI mods
+won't load that way.
+
+To remove it, delete `TEW_Tweaks.asi`, `TEW_Tweaks.ini`, `TEW_Tweaks.log`, `TEW_Tweaks_README.txt`,
+`TEW_Tweaks_LICENSE.txt`, `TEW_Tweaks_THIRD-PARTY.md` and `EXTRACT_TO_GAME_FOLDER.txt`. Delete `dinput8.dll` and the
+launch options too, unless another ASI mod still uses the loader.
 
 It works alongside [EvilWithinFix](https://github.com/TheBiemGamer/EvilWithinFix), which adds ultrawide support, a
 borderless window and more. Both can widen the field of view: use one, or the two multiply.
 
 ## Settings
 
-`TEW_Tweaks.ini`, beside the DLL:
+`TEW_Tweaks.ini`, beside `TEW_Tweaks.asi`:
 
 | Setting        | Default | Unmodded | What it sets                                                                 |
 |----------------|---------|----------|------------------------------------------------------------------------------|

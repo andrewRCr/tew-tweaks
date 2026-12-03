@@ -2,7 +2,10 @@
 
 ## Credits
 
-- **llvm-mingw** 20261117, UCRT (mstorsjo): the compiler. `dinput8.dll` is linked statically, so it carries parts of
+- **Ultimate ASI Loader** v10.1.2 (ThirteenAG, MIT): bundled as `dinput8.dll`, unchanged from its release's
+  `Ultimate-ASI-Loader-NoPDB_x64.zip`; it loads `TEW_Tweaks.asi` into the game, and any other ASI mods. Its license is
+  under Notices.
+- **llvm-mingw** 20261117, UCRT (mstorsjo): the compiler. `TEW_Tweaks.asi` is linked statically, so it carries parts of
   the MinGW-w64 runtime and can carry parts of LLVM's; the notices those parts require are under Notices, as the
   toolchain ships them.
 - **arc-modkit** (MIT, its own `LICENSE` and README in `src/arc-modkit/`): the logging, memory reads, hooking, code
@@ -13,7 +16,7 @@
 
 ### MinGW-w64 runtime
 
-`dinput8.dll` is built with llvm-mingw and statically linked against the MinGW-w64 runtime. The toolchain's
+`TEW_Tweaks.asi` is built with llvm-mingw and statically linked against the MinGW-w64 runtime. The toolchain's
 `x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt`:
 
 ```text
@@ -333,5 +336,34 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
 CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
+SOFTWARE.
+```
+
+### Ultimate ASI Loader
+
+The bundled `dinput8.dll` is Ultimate ASI Loader (https://github.com/ThirteenAG/Ultimate-ASI-Loader), release
+v10.1.2. Its `license`, at that release's tag:
+
+```text
+MIT License
+
+Copyright (c) 2023 ThirteenAG
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
