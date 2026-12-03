@@ -2,7 +2,7 @@
 
 // settings.cpp: reading TEW_Tweaks.ini
 
-#include "settings.hpp"
+#include "core/settings.h"
 
 #include "arc-modkit/ini.h"
 

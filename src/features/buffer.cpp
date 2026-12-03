@@ -5,7 +5,7 @@
 // while the player aims, the game's weapon logic (RVA 0x914710) asks for a shot on each frame that fire is held and the
 // gun is ready: raised (240 to 350 ms after aim is pressed, as measured) and recovered from its last shot (about a
 // second for the handgun). a press let go of before then is lost, during the raise as between shots. the weapon logic
-// reads the buttons from the player's commands, which reach it through one setter (game.hpp's RVA_SET_USERCMD), and the
+// reads the buttons from the player's commands, which reach it through one setter (game.h's RVA_SET_USERCMD), and the
 // mod stands in front of that setter. when the player lets go of fire while aiming and no shot has gone off since the
 // press, the mod keeps fire held in the commands for up to trigger_buffer_ms of game time, so the shot goes off as soon
 // as the gun is ready, as if the press had lasted that long. the hold ends at the first shot (counted where the fire
@@ -15,15 +15,15 @@
 // of weapon that charges while fire is held and fires when it is let go (the crossbow), or in the DLCs. the setter and
 // the fire function run on the game's thread.
 
-#include "buffer.hpp"
+#include "features/buffer.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string.h>
 
-#include "camera.hpp"
-#include "game.hpp"
-#include "game_state.hpp"
+#include "features/camera.h"
+#include "core/game.h"
+#include "core/game_state.h"
 #include "arc-modkit/hook.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"

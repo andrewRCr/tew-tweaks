@@ -10,7 +10,7 @@
 // or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
 // PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to the 30 fps rate
 // the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before the gun is ready
-// (buffer.cpp). game.hpp holds every address and signature for this build of the game; settings.cpp reads
+// (buffer.cpp). game.h holds every address and signature for this build of the game; settings.cpp reads
 // TEW_Tweaks.ini.
 //
 // the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
@@ -20,18 +20,18 @@
 #include <windows.h>
 #include <wchar.h>
 
-#include "buffer.hpp"
-#include "camera.hpp"
-#include "drain.hpp"
-#include "game.hpp"
-#include "game_state.hpp"
-#include "hud.hpp"
+#include "features/buffer.h"
+#include "features/camera.h"
+#include "features/drain.h"
+#include "core/game.h"
+#include "core/game_state.h"
+#include "features/hud.h"
 #include "arc-modkit/check.h"
 #include "arc-modkit/ini.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
-#include "settings.hpp"
-#include "stamina.hpp"
+#include "core/settings.h"
+#include "features/stamina.h"
 
 #define VERSION "1.0"
 

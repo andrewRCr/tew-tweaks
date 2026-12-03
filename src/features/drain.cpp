@@ -16,14 +16,14 @@
 // as when the game itself refuses damage; neither caller uses the amount. a first hit, a repeat in the same frame and
 // any other damage go through unchanged. Damage runs on the game's thread only.
 
-#include "drain.hpp"
+#include "features/drain.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <string.h>
 
-#include "game.hpp"
-#include "game_state.hpp"
+#include "core/game.h"
+#include "core/game_state.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
 

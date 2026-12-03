@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// game.hpp: every address, structure offset and byte signature of the game build the mod supports
+// game.h: every address, structure offset and byte signature of the game build the mod supports
 //
 // the Evil Within's Steam build (EvilWithin.exe with PE timestamp 0x5566c3d1), and the checks that the running game
 // holds the code the mod expects. a game update touches this file. addresses are relative to the image's base (RVAs).

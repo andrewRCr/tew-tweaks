@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// camera.hpp: the camera's field of view and the gun aim's distance
+// camera.h: the camera's field of view and the gun aim's distance
 
 #pragma once
 
@@ -8,11 +8,11 @@
 #include <windows.h>
 #include <stdint.h>
 
-#include "settings.hpp"
+#include "core/settings.h"
 
 namespace tew::camera {
 
-/// redirect the camera's two mode-change calls (after game.hpp's code_matches). logs the result.
+/// redirect the camera's two mode-change calls (after game.h's code_matches). logs the result.
 /// @return false if they couldn't be redirected; the camera then stays as the game has it
 bool install(uint8_t *base, const Settings &s);
 

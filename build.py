@@ -5,9 +5,13 @@
 #
 #   build.py <x86_64-w64-mingw32-clang++> [out dir]
 #
-# the compiler is llvm-mingw's (UCRT). out (default build/): dinput8.dll, built from src/*.cpp in name order
-# (arc-modkit's copy in src/arc-modkit/) with no PE timestamp, so the same compiler gives the same bytes, and
-# TEW_Tweaks.ini. prints each file's sha256 and the DLL's imports and exports, read back from the written file.
+# the compiler is llvm-mingw's (UCRT). out (default build/): dinput8.dll, built from every .cpp under src/ with no PE
+# timestamp, so the same compiler gives the same bytes, and TEW_Tweaks.ini. prints each file's sha256 and the DLL's
+# imports and exports, read back from the written file.
+#
+# the sources are listed sorted by file name, not path: the order decides the functions' order in the DLL, so a file
+# moved between src/'s folders leaves the bytes unchanged. two sources with one name would make that order unclear,
+# so the build stops. includes name a file's path from src/ (-I src).
 
 import hashlib
 import os
@@ -25,6 +29,18 @@ def sha256(path):
         return hashlib.sha256(f.read()).hexdigest()
 
 
+def cpp_files(src):
+    """every .cpp under src, sorted by file name"""
+    found = {}
+    for folder, _, files in os.walk(src):
+        for f in files:
+            if f.endswith('.cpp'):
+                if f in found:
+                    sys.exit(f'two sources named {f}: {found[f]} and {os.path.join(folder, f)}')
+                found[f] = os.path.join(folder, f)
+    return [found[f] for f in sorted(found)]
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit('usage: build.py <x86_64-w64-mingw32-clang++> [out dir]')
@@ -32,9 +48,8 @@ def main():
     out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(HERE, 'build')
     os.makedirs(out, exist_ok=True)
     dll = os.path.join(out, 'dinput8.dll')
-    src = os.path.join(HERE, 'src')
-    sources = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith('.cpp')]
-    subprocess.run([cc, *FLAGS, '-o', dll, *sources], check=True)
+    sources = cpp_files(os.path.join(HERE, 'src'))
+    subprocess.run([cc, *FLAGS, '-I', os.path.join(HERE, 'src'), '-o', dll, *sources], check=True)
     ini = os.path.join(out, 'TEW_Tweaks.ini')
     shutil.copyfile(os.path.join(HERE, 'TEW_Tweaks.ini'), ini)
     objdump = os.path.join(os.path.dirname(cc), 'llvm-objdump')

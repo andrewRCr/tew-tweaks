@@ -2,7 +2,7 @@
 
 // stamina.cpp: stamina, and the upgrade screen's sprint times
 //
-// the player's sprint setup (game.hpp has its address; it runs once as a level loads) sets the sprint's
+// the player's sprint setup (game.h has its address; it runs once as a level loads) sets the sprint's
 // full-speed time to pm_sprintFullSpeedTime (3 s) plus the stamina upgrade's added seconds, and its total to
 // pm_sprintMaxTime (5 s) plus 1.25 times them. the added seconds come from the upgrade table the game loads
 // (player/upgradesettingbase: 0, 1, 3, 5, 7 for levels 1 to 5), read through one small function. the game's newer PC
@@ -22,15 +22,15 @@
 // is. that function is wrapped: while the newer table is set, the stamina levels' time keys are answered with the
 // newer version's text for the game's language (sys_lang).
 
-#include "stamina.hpp"
+#include "features/stamina.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "game.hpp"
-#include "game_state.hpp"
+#include "core/game.h"
+#include "core/game_state.h"
 #include "arc-modkit/hook.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"

@@ -15,12 +15,12 @@
 // in the unmodded game the standard view is 65 degrees horizontally and the gun aim 48, with the aim camera 10 units
 // from the character; at 16:9 that is 39.6 and 28.2 degrees vertically (measured in game)
 
-#include "camera.hpp"
+#include "features/camera.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#include "game.hpp"
+#include "core/game.h"
 #include "arc-modkit/hook.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
@@ -43,7 +43,7 @@ static entry_fn o_blend, o_set;
 // every frame): the game forces its letterbox bars on there even with the letterbox off (see hud.cpp)
 static volatile bool g_scoped;
 static volatile ULONGLONG g_scoped_at;
-static volatile bool g_gun_aim;  // the gun aim or a scope (see camera.hpp)
+static volatile bool g_gun_aim;  // the gun aim or a scope (see camera.h)
 static volatile LONG g_mode_changes;
 // modes already logged (level 1 logs each mode the first time it is used)
 static char g_seen[256][48];

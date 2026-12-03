@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// game.cpp: the checks that the running game holds the code the mod patches (see game.hpp)
+// game.cpp: the checks that the running game holds the code the mod patches (see game.h)
 
-#include "game.hpp"
+#include "core/game.h"
 
 #include "arc-modkit/check.h"
 

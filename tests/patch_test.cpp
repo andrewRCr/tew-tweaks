@@ -12,14 +12,14 @@
 // the mod's source files are compiled into this one, so a case can reach a feature's own state; the start-up file
 // (main.cpp) is left out
 
-#include "../src/buffer.cpp"
-#include "../src/camera.cpp"
-#include "../src/drain.cpp"
-#include "../src/game.cpp"
-#include "../src/game_state.cpp"
-#include "../src/hud.cpp"
-#include "../src/settings.cpp"
-#include "../src/stamina.cpp"
+#include "features/buffer.cpp"
+#include "features/camera.cpp"
+#include "features/drain.cpp"
+#include "core/game.cpp"
+#include "core/game_state.cpp"
+#include "features/hud.cpp"
+#include "core/settings.cpp"
+#include "features/stamina.cpp"
 
 using namespace tew;
 

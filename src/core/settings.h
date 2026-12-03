@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// settings.hpp: TEW_Tweaks.ini, read once at start-up into one struct that each feature is given
+// settings.h: TEW_Tweaks.ini, read once at start-up into one struct that each feature is given
 
 #pragma once
 

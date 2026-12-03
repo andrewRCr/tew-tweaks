@@ -20,7 +20,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
-CXXFLAGS = ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-O2', '-Wall', '-Wextra', '-Wdocumentation', '-Werror', '-static']
+CXXFLAGS = ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-O2', '-Wall', '-Wextra', '-Wdocumentation', '-Werror',
+            '-static', '-I', os.path.join(PROJECT, 'src')]
 TEST_INI = '[fov]\r\nfov=70\r\naim_fov=60\r\naim_distance=5\r\n[main]\r\nlog=1\r\n'
 
 
@@ -41,13 +42,13 @@ def modkit_copy_ok():
 
 def ini_defaults_match():
     """each setting in the shipped TEW_Tweaks.ini states its default on the line above it, and that default is both the
-    value shipped and the one settings.hpp gives a missing line; every setting in settings.hpp is in the ini"""
-    with open(os.path.join(PROJECT, 'src', 'settings.hpp')) as f:
-        hpp = f.read()
+    value shipped and the one settings.h gives a missing line; every setting in settings.h is in the ini"""
+    with open(os.path.join(PROJECT, 'src', 'core', 'settings.h')) as f:
+        header = f.read()
     names = {(m.group(1), m.group(2)): re.findall(r'"([^"]*)"', m.group(3))
-             for m in re.finditer(r"/// \[(\w+)\] (\w+)'s names.*\n.*\{([^}]*)\}", hpp)}
+             for m in re.finditer(r"/// \[(\w+)\] (\w+)'s names.*\n.*\{([^}]*)\}", header)}
     code = {}
-    for m in re.finditer(r'^\s+(float|int|bool) \w+ = ([^;]+);\s+///< \[(\w+)\] (\w+)\b', hpp, re.M):
+    for m in re.finditer(r'^\s+(float|int|bool) \w+ = ([^;]+);\s+///< \[(\w+)\] (\w+)\b', header, re.M):
         kind, init, key = m.group(1), m.group(2), (m.group(3), m.group(4))
         if kind == 'bool':
             code[key] = '1' if init == 'true' else '0'
@@ -70,7 +71,7 @@ def ini_defaults_match():
     for key in sorted(set(code) | set(shipped)):
         got = (stated.get(key), shipped.get(key), code.get(key))
         if None in got or len(set(got)) != 1:
-            print(f'      [{key[0]}] {key[1]}: stated {got[0]}, shipped {got[1]}, settings.hpp {got[2]}')
+            print(f'      [{key[0]}] {key[1]}: stated {got[0]}, shipped {got[1]}, settings.h {got[2]}')
             ok = False
     return ok
 
@@ -101,7 +102,7 @@ def main():
         failed.append('modkit copy')
 
     ok = ini_defaults_match()
-    print(f'{"ok  " if ok else "FAIL"}  TEW_Tweaks.ini states each default, as shipped and as settings.hpp has it',
+    print(f'{"ok  " if ok else "FAIL"}  TEW_Tweaks.ini states each default, as shipped and as settings.h has it',
           flush=True)
     if not ok:
         failed.append('ini defaults')

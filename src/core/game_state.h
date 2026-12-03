@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// game_state.hpp: the difficulty and whether this is the main story, asked of the game's own functions
+// game_state.h: the difficulty and whether this is the main story, asked of the game's own functions
 
 #pragma once
 
@@ -10,7 +10,7 @@ namespace tew::game_state {
 
 /// where the game was loaded, and whether its difficulty and game-type functions are the expected ones. until this
 /// says they are, nothing calls them.
-/// @param functions_match game.hpp's stamina_code_matches, checked before anything redirects calls near them
+/// @param functions_match game.h's stamina_code_matches, checked before anything redirects calls near them
 void init(uint8_t *base, bool functions_match);
 
 /// the difficulty and the game type, from the game's own functions
@@ -22,7 +22,7 @@ bool read(int *difficulty, int *type);
 /// in the main story (not a DLC, which has its own HUD), asked of the game at most once a second
 bool main_story();
 
-/// the game's time in microseconds, from idGameLocal's timer. only for code that game.hpp's drain_code_matches or
+/// the game's time in microseconds, from idGameLocal's timer. only for code that game.h's drain_code_matches or
 /// buffer_code_matches has checked, which checks where the time is.
 /// @return false if there is no game object yet
 bool time_us(const uint8_t *base, int64_t *out);

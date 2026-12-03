@@ -17,16 +17,16 @@
 // right as one block, keeping its arrangement: its pieces are shifted by the same layout amount and anchored bottom
 // right, so it sits as far from the bottom and right edges as the game puts it from the top and left.
 
-#include "hud.hpp"
+#include "features/hud.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "camera.hpp"
-#include "game.hpp"
-#include "game_state.hpp"
+#include "features/camera.h"
+#include "core/game.h"
+#include "core/game_state.h"
 #include "arc-modkit/hook.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
@@ -72,7 +72,7 @@ constexpr ULONGLONG SCOPE_START_MS = 250;
 // the scope image is drawn for the letterboxed frame and stops where the bars were. the game has its own stretch for UI
 // drawn with the letterbox off: a decl flag (tngDeclParticle +0xc1 bit 1, which it sets only for `_2d/damage...`) makes
 // the particle code scale its height by 1.40625 (720 / 512: the screen over the space between 16:9's bars) while no
-// bars are drawn (game.hpp has where). the mod sets that flag on the scope's decl and the same scale on the width (the
+// bars are drawn (game.h has where). the mod sets that flag on the scope's decl and the same scale on the width (the
 // effect's render model +0x114; the model's x, y, z scale is at +0x110), so the circle stays round and fills the
 // screen's height.
 // its pieces grow from where they sit, which for most is the layout's centre (640, 360); the side fills sit at

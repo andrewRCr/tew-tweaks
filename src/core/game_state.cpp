@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-// game_state.cpp: the game's difficulty and game type, through idGameLocal's own functions (see game.hpp)
+// game_state.cpp: the game's difficulty and game type, through idGameLocal's own functions (see game.h)
 
-#include "game_state.hpp"
+#include "core/game_state.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#include "game.hpp"
+#include "core/game.h"
 #include "arc-modkit/mem.h"
 
 namespace tew::game_state {
