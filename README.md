@@ -23,6 +23,16 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
   is ready (still being raised, or recovering from the last shot), is dropped rather than queued; this option buffers
   that input and the gun fires as soon as it's ready (mod default: 150 ms buffer; not for hip fire or the crossbow).
 
+## Works with EvilWithinFix
+
+For the display side, [EvilWithinFix](https://github.com/TheBiemGamer/EvilWithinFix) by TheBiemGamer adds ultrawide
+support, borderless fullscreen, a camera sway fix and more. TEW_Tweaks covers gameplay and aiming; the two are made to
+run together, and each TEW_Tweaks release is tested alongside it.
+
+- Both can widen the field of view. EvilWithinFix's `FOV.Scale` widens every view alike, aiming included; TEW_Tweaks
+  sets the standard and aiming views separately. Use one: set `FOV.Scale` to 1, or TEW_Tweaks' `fov` and `aim_fov` to
+  0. With both on, they stack. TEW_Tweaks' aiming distance works either way.
+
 ## What it needs
 
 - The Evil Within on Steam, at its last update (2018). On any other version, such as the Microsoft Store's, the mod
@@ -36,15 +46,12 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
   when asked; a line it lacks takes its default.
 - On Linux or Steam Deck (Proton), also set the game's launch options to `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 
-Without a loader: rename `TEW_Tweaks.asi` to `dinput8.dll` and leave out the bundled `dinput8.dll`. Other ASI mods
-won't load that way.
+Without a loader: rename `TEW_Tweaks.asi` to `dinput8.dll` and leave out the bundled `dinput8.dll`. Use this only with
+no other ASI mods: they won't load that way, and one whose zip includes the loader as `dinput8.dll` would replace it.
 
 To remove it, delete `TEW_Tweaks.asi`, `TEW_Tweaks.ini`, `TEW_Tweaks.log`, `TEW_Tweaks_README.txt`,
 `TEW_Tweaks_LICENSE.txt`, `TEW_Tweaks_THIRD-PARTY.md` and `EXTRACT_TO_GAME_FOLDER.txt`. Delete `dinput8.dll` and the
 launch options too, unless another ASI mod still uses the loader.
-
-It works alongside [EvilWithinFix](https://github.com/TheBiemGamer/EvilWithinFix), which adds ultrawide support, a
-borderless window and more. Both can widen the field of view: use one, or the two multiply.
 
 ## Settings
 
