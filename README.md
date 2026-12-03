@@ -73,7 +73,8 @@ version's files. No known issues.
 
 ## Build
 
-C++20, built with llvm-mingw 20261117 (UCRT), no outside libraries. From this folder:
+C++20, built with llvm-mingw 20261117 (UCRT), no outside libraries. `src/arc-modkit/` is a copy of
+[arc-modkit](https://github.com/andrewRCr/arc-modkit), the shared code these mods are built on. From this folder:
 
     python3 build.py <llvm-mingw>/bin/x86_64-w64-mingw32-clang++ [out dir]
 

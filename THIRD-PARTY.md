@@ -5,8 +5,8 @@
 - **llvm-mingw** 20261117, UCRT (mstorsjo): the compiler. `dinput8.dll` is linked statically, so it carries parts of
   the MinGW-w64 runtime and can carry parts of LLVM's; the notices those parts require are under Notices, as the
   toolchain ships them.
-- **modkit** (MIT, its own `LICENSE` in `src/modkit/`): the logging, memory reads, hooking, code checks and settings
-  reading this mod shares with other mods by the same author.
+- **arc-modkit** (MIT, its own `LICENSE` and README in `src/arc-modkit/`): the logging, memory reads, hooking, code
+  checks, settings reading and test harness this mod shares with other mods by the same author.
 - **Wine**: runs the tests on Linux.
 
 ## Notices
