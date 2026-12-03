@@ -5,10 +5,14 @@
 #
 #   run.py <x86_64-w64-mingw32-clang++> [--image <EvilWithin memory image>] [--wine <wine>]
 #
-# checks that src/arc-modkit/ is the copy its STAMP describes; builds dinput8.dll (build.py), patch_test.exe and
-# load_test.exe into build/; runs the patch test (with --image, also against the real game's code) and the load test,
-# which loads the built DLL from a folder of its own holding a test TEW_Tweaks.ini. the tests run under Wine when not
-# on Windows (wine from PATH, or --wine; WINEPREFIX as set in the environment). exit status 0 if everything passes.
+# checks that src/arc-modkit/ is the copy its STAMP describes; builds dinput8.dll (build.py), a test program for each
+# tests/core/<name>_test.cpp and tests/features/<name>_test.cpp, and load_test.exe, into build/; runs each test (with
+# --image, the game test also checks the real game's code) and the load test, which loads the built DLL from a folder
+# of its own holding a test TEW_Tweaks.ini. the tests run under Wine when not on Windows (wine from PATH, or --wine;
+# WINEPREFIX as set in the environment). exit status 0 if everything passes.
+#
+# a test compiles in the sources it names (#include "features/<name>.cpp"), so its cases reach their state; the other
+# sources, main.cpp aside, are linked in as built once for the tests.
 
 import hashlib
 import os
@@ -20,14 +24,15 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(HERE)
+SRC = os.path.join(PROJECT, 'src')
 CXXFLAGS = ['-std=c++20', '-fno-exceptions', '-fno-rtti', '-O2', '-Wall', '-Wextra', '-Wdocumentation', '-Werror',
-            '-static', '-I', os.path.join(PROJECT, 'src')]
+            '-I', SRC]
 TEST_INI = '[fov]\r\nfov=70\r\naim_fov=60\r\naim_distance=5\r\n[main]\r\nlog=1\r\n'
 
 
 def modkit_copy_ok():
     """the copy in src/arc-modkit/ hashes to its STAMP (each file's name and contents in name order, CRLF read as LF)"""
-    folder = os.path.join(PROJECT, 'src', 'arc-modkit')
+    folder = os.path.join(SRC, 'arc-modkit')
     try:
         with open(os.path.join(folder, 'STAMP')) as f:
             m = re.search(r'^sha256 ([0-9a-f]{64})$', f.read(), re.M)
@@ -43,7 +48,7 @@ def modkit_copy_ok():
 def ini_defaults_match():
     """each setting in the shipped TEW_Tweaks.ini states its default on the line above it, and that default is both the
     value shipped and the one settings.h gives a missing line; every setting in settings.h is in the ini"""
-    with open(os.path.join(PROJECT, 'src', 'core', 'settings.h')) as f:
+    with open(os.path.join(SRC, 'core', 'settings.h')) as f:
         header = f.read()
     names = {(m.group(1), m.group(2)): re.findall(r'"([^"]*)"', m.group(3))
              for m in re.finditer(r"/// \[(\w+)\] (\w+)'s names.*\n.*\{([^}]*)\}", header)}
@@ -109,15 +114,33 @@ def main():
 
     out = os.path.join(PROJECT, 'build')
     subprocess.run([sys.executable, '-I', os.path.join(PROJECT, 'build.py'), cxx, out], check=True)
-    for test in ('patch_test', 'load_test'):
-        subprocess.run([cxx, *CXXFLAGS, '-o', os.path.join(out, test + '.exe'), os.path.join(HERE, test + '.cpp')],
-                       check=True)
+    objects = os.path.join(out, 'tests')
+    os.makedirs(objects, exist_ok=True)
+    sources = {}
+    for folder in ('core', 'features'):
+        for f in sorted(os.listdir(os.path.join(SRC, folder))):
+            if f.endswith('.cpp'):
+                sources[f'{folder}/{f}'] = os.path.join(objects, f[:-4] + '.o')
+                subprocess.run([cxx, *CXXFLAGS, '-c', '-o', sources[f'{folder}/{f}'], os.path.join(SRC, folder, f)],
+                               check=True)
+    tests = [f'{folder}/{f[:-4]}' for folder in ('core', 'features')
+             for f in sorted(os.listdir(os.path.join(HERE, folder))) if f.endswith('_test.cpp')]
+    for test in tests:
+        path = os.path.join(HERE, test + '.cpp')
+        with open(path) as f:
+            compiled_in = set(re.findall(r'^#include "((?:core|features)/\w+\.cpp)"', f.read(), re.M))
+        linked = [o for src, o in sources.items() if src not in compiled_in]
+        exe = os.path.join(objects, os.path.basename(test) + '.exe')
+        subprocess.run([cxx, *CXXFLAGS, '-static', '-o', exe, path, *linked], check=True)
+        cmd = [*wine, exe]
+        if opts['--image']:
+            cmd += ['--image', windows_path(os.path.abspath(opts['--image']))]
+        print(f'== {test}', flush=True)
+        if subprocess.run(cmd, env=env).returncode:
+            failed.append(test)
 
-    cmd = [*wine, os.path.join(out, 'patch_test.exe')]
-    if opts['--image']:
-        cmd += ['--image', windows_path(os.path.abspath(opts['--image']))]
-    if subprocess.run(cmd, env=env).returncode:
-        failed.append('patch_test')
+    subprocess.run([cxx, *CXXFLAGS, '-static', '-o', os.path.join(out, 'load_test.exe'),
+                    os.path.join(HERE, 'load_test.cpp')], check=True)
 
     with tempfile.TemporaryDirectory() as folder:
         shutil.copyfile(os.path.join(out, 'dinput8.dll'), os.path.join(folder, 'dinput8.dll'))
