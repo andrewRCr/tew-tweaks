@@ -3,8 +3,8 @@
 // main.cpp: the DLL's entry points, and the start-up thread that checks the game and installs each part
 //
 // TEW_Tweaks for The Evil Within, Steam build (EvilWithin.exe with PE timestamp 0x5566c3d1; anything else: nothing is
-// changed). loaded as dinput8.dll, which the game imports; DirectInput8Create forwards to the system's own
-// dinput8.dll. no game files are replaced.
+// changed). TEW_Tweaks.asi, loaded by Ultimate ASI Loader; or, renamed dinput8.dll, loaded by the game itself, which
+// imports it: DirectInput8Create then forwards to the system's own dinput8.dll. no game files are replaced.
 //
 // what it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
 // or moved to the bottom right (hud.cpp); the rifle scope without the game's bars (scope.cpp); the stamina of the
@@ -13,8 +13,10 @@
 // the gun is ready (buffer.cpp). game.h holds every address and signature for this build of the game; settings.cpp
 // reads TEW_Tweaks.ini.
 //
-// the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
-// has loaded, so a worker thread waits for the expected code to appear before changing anything
+// the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts: as dinput8.dll
+// this DLL loads before that, and the loader loads plugins once the game's own code starts (its default, which its
+// README says holds for games in a protection stub too). a worker thread waits for the expected code to appear before
+// changing anything, either way
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -34,7 +36,7 @@
 #include "core/settings.h"
 #include "features/stamina.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 
 namespace tew {
 

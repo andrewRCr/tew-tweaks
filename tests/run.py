@@ -5,11 +5,12 @@
 #
 #   run.py <x86_64-w64-mingw32-clang++> [--image <EvilWithin memory image>] [--wine <wine>]
 #
-# checks that src/arc-modkit/ is the copy its STAMP describes; builds dinput8.dll (build.py), a test program for each
+# checks that src/arc-modkit/ is the copy its STAMP describes; builds TEW_Tweaks.asi (build.py), a test program for each
 # tests/core/<name>_test.cpp and tests/features/<name>_test.cpp, and load_test.exe, into build/; runs each test (with
-# --image, the game test also checks the real game's code) and the load test, which loads the built DLL from a folder
-# of its own holding a test TEW_Tweaks.ini. the tests run under Wine when not on Windows (wine from PATH, or --wine;
-# WINEPREFIX as set in the environment). exit status 0 if everything passes.
+# --image, the game test also checks the real game's code) and the load test, which loads the built DLL from a folder of
+# its own holding a test TEW_Tweaks.ini: once as TEW_Tweaks.asi, as the ASI loader loads it, and once renamed
+# dinput8.dll, as the game loads it without one. the tests run under Wine when not on Windows (wine from PATH, or
+# --wine; WINEPREFIX as set in the environment). exit status 0 if everything passes.
 #
 # a test compiles in the sources it names (#include "features/<name>.cpp"), so its cases reach their state; the other
 # sources, main.cpp aside, are linked in as built once for the tests.
@@ -142,13 +143,16 @@ def main():
     subprocess.run([cxx, *CXXFLAGS, '-static', '-o', os.path.join(out, 'load_test.exe'),
                     os.path.join(HERE, 'load_test.cpp')], check=True)
 
-    with tempfile.TemporaryDirectory() as folder:
-        shutil.copyfile(os.path.join(out, 'dinput8.dll'), os.path.join(folder, 'dinput8.dll'))
-        with open(os.path.join(folder, 'TEW_Tweaks.ini'), 'w', newline='') as f:
-            f.write(TEST_INI)
-        load_env = dict(env, WINEDLLOVERRIDES='dinput8=n,b')
-        if subprocess.run([*wine, os.path.join(out, 'load_test.exe'), windows_path(folder)], env=load_env).returncode:
-            failed.append('load_test')
+    for name in ('TEW_Tweaks.asi', 'dinput8.dll'):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copyfile(os.path.join(out, 'TEW_Tweaks.asi'), os.path.join(folder, name))
+            with open(os.path.join(folder, 'TEW_Tweaks.ini'), 'w', newline='') as f:
+                f.write(TEST_INI)
+            load_env = dict(env, WINEDLLOVERRIDES='dinput8=n,b') if name == 'dinput8.dll' else env
+            print(f'== load_test as {name}', flush=True)
+            if subprocess.run([*wine, os.path.join(out, 'load_test.exe'), windows_path(folder), name],
+                              env=load_env).returncode:
+                failed.append(f'load_test as {name}')
 
     print('all tests passed' if not failed else 'FAILED: ' + ', '.join(failed))
     sys.exit(1 if failed else 0)

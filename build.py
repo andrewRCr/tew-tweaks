@@ -5,9 +5,9 @@
 #
 #   build.py <x86_64-w64-mingw32-clang++> [out dir]
 #
-# the compiler is llvm-mingw's (UCRT). out (default build/): dinput8.dll, built from every .cpp under src/ with no PE
-# timestamp, so the same compiler gives the same bytes, and TEW_Tweaks.ini. prints each file's sha256 and the DLL's
-# imports and exports, read back from the written file.
+# the compiler is llvm-mingw's (UCRT). out (default build/): TEW_Tweaks.asi, the DLL, built from every .cpp under src/
+# with no PE timestamp, so the same compiler gives the same bytes, and TEW_Tweaks.ini. prints each file's sha256 and
+# the DLL's imports and exports, read back from the written file.
 #
 # the sources are listed sorted by file name, not path: the order decides the functions' order in the DLL, so a file
 # moved between src/'s folders leaves the bytes unchanged. two sources with one name would make that order unclear,
@@ -47,7 +47,7 @@ def main():
     cc = sys.argv[1]
     out = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else os.path.join(HERE, 'build')
     os.makedirs(out, exist_ok=True)
-    dll = os.path.join(out, 'dinput8.dll')
+    dll = os.path.join(out, 'TEW_Tweaks.asi')
     sources = cpp_files(os.path.join(HERE, 'src'))
     subprocess.run([cc, *FLAGS, '-I', os.path.join(HERE, 'src'), '-o', dll, *sources], check=True)
     ini = os.path.join(out, 'TEW_Tweaks.ini')

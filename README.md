@@ -78,8 +78,8 @@ C++20, built with llvm-mingw 20261117 (UCRT), no outside libraries. `src/arc-mod
 
     python3 build.py <llvm-mingw>/bin/x86_64-w64-mingw32-clang++ [out dir]
 
-builds `dinput8.dll` into `build/` (or the folder given) and copies the ini beside it; the same compiler gives the
-same bytes. To build and run every test, outside the game (under Wine when not on Windows):
+builds `TEW_Tweaks.asi` into `build/` (or the folder given) and copies the ini beside it; the same compiler gives
+the same bytes. To build and run every test, outside the game (under Wine when not on Windows):
 
     python3 tests/run.py <llvm-mingw>/bin/x86_64-w64-mingw32-clang++ [--image <memory image of the running game>]
 

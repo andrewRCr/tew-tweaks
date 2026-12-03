@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// load_test.cpp: loads a built dinput8.dll as the game would and checks its start-up, one function per case
+// load_test.cpp: loads the built DLL as the ASI loader or the game would and checks its start-up, one function per case
 //
-//   load_test.exe <folder holding dinput8.dll and TEW_Tweaks.ini> [case ...]
+//   load_test.exe <folder holding the DLL and TEW_Tweaks.ini> <its name: TEW_Tweaks.asi or dinput8.dll> [case ...]
 //
 // the ini there is expected to set fov=70, aim_fov=60, aim_distance=5 and log=1 and leave the rest out. this test is
 // not the game, so the log should show those values and "not the supported game version". exit status 0 if every
@@ -16,7 +16,7 @@
 static const GUID IID_IDirectInput8W_ = {0xbf798031, 0x483a, 0x4da2, {0xaa, 0x99, 0x5d, 0x64, 0xed, 0x36, 0x97, 0x00}};
 typedef HRESULT(WINAPI *di8create_fn)(HINSTANCE, DWORD, REFIID, LPVOID *, void *);
 
-static const char *g_folder;
+static const char *g_folder, *g_name;
 static bool g_case_failed;
 
 static void check(bool ok, const char *what) {
@@ -26,13 +26,13 @@ static void check(bool ok, const char *what) {
 
 static HMODULE load() {
     char path[MAX_PATH];
-    snprintf(path, sizeof path, "%s\\dinput8.dll", g_folder);
+    snprintf(path, sizeof path, "%s\\%s", g_folder, g_name);
     return LoadLibraryA(path);
 }
 
-static void loads_as_dinput8() {
-    char what[MAX_PATH + 16];
-    snprintf(what, sizeof what, "load %s\\dinput8.dll", g_folder);
+static void loads_by_its_name() {
+    char what[2 * MAX_PATH];
+    snprintf(what, sizeof what, "load %s\\%s", g_folder, g_name);
     check(load() != nullptr, what);
 }
 
@@ -71,18 +71,18 @@ struct Case {
 };
 #define CASE(f) {#f, f}
 static const Case CASES[] = {
-    CASE(loads_as_dinput8),
+    CASE(loads_by_its_name),
     CASE(direct_input_reaches_the_system_dll),
     CASE(log_shows_the_settings_and_refuses_another_exe),
 };
 
 int main(int argc, char **argv) {
-    if (argc < 2) return 2;
-    g_folder = argv[1];
+    if (argc < 3) return 2;
+    g_folder = argv[1], g_name = argv[2];
     int run = 0, failed = 0;
     for (const Case &c : CASES) {
-        bool want = argc < 3;
-        for (int i = 2; i < argc; i++) want = want || !strcmp(argv[i], c.name);
+        bool want = argc < 4;
+        for (int i = 3; i < argc; i++) want = want || !strcmp(argv[i], c.name);
         if (!want) continue;
         printf("== %s\n", c.name);
         g_case_failed = false;
