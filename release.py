@@ -4,8 +4,10 @@
 # release.py: build TEW_Tweaks' release zip
 #
 #   release.py <x86_64-w64-mingw32-clang++> <out dir> [--image <EvilWithin memory image>] [--wine <wine>]
+#   release.py <x86_64-w64-mingw32-clang++> <out dir> --no-tests
 #
-# runs every test (tests/run.py, which builds dinput8.dll into build/), then checks before writing anything: that the
+# runs every test (tests/run.py, which builds dinput8.dll into build/), or with --no-tests only builds it (build.py),
+# as CI's release job does on Linux while its Windows job runs the tests. then checks before writing anything: that the
 # DLL is the build tested in game (TESTED_DLL; llvm-mingw 20261117 UCRT builds the same source to the same bytes), that
 # THIRD-PARTY.md's notices match the toolchain's own copies word for word, and that the README names this version as
 # the one tested. writes <out>/TEW_Tweaks_<version>.zip holding TEW_Tweaks/: dinput8.dll, TEW_Tweaks.ini,
@@ -99,12 +101,19 @@ def readme_txt(md):
 def main():
     args = sys.argv[1:]
     if len(args) < 2:
-        sys.exit('usage: release.py <x86_64-w64-mingw32-clang++> <out dir> [--image <file>] [--wine <wine>]')
+        sys.exit('usage: release.py <x86_64-w64-mingw32-clang++> <out dir> [--image <file>] [--wine <wine>] '
+                 '| --no-tests')
     cxx, out, rest = args[0], args[1], args[2:]
     ver = version()
     toolchain = os.path.dirname(os.path.dirname(os.path.abspath(cxx)))
 
-    if subprocess.run([sys.executable, '-I', os.path.join(HERE, 'tests', 'run.py'), cxx, *rest]).returncode:
+    if rest == ['--no-tests']:
+        if subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build.py'), cxx,
+                           os.path.join(HERE, 'build')]).returncode:
+            sys.exit('the build failed; nothing written')
+    elif '--no-tests' in rest:
+        sys.exit('--no-tests takes no other options')
+    elif subprocess.run([sys.executable, '-I', os.path.join(HERE, 'tests', 'run.py'), cxx, *rest]).returncode:
         sys.exit('the tests failed; nothing written')
 
     dll = read(HERE, 'build', 'dinput8.dll', mode='rb')
