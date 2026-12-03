@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// fakes.h: the made-up game the tests share: images holding code, a mode entry, the game's state, the captured log
+// fakes.h: the made-up game the tests share: images holding code, a mode entry, the game's state, the captured log,
+// a UI effect
 //
 // each test file includes it after the sources it compiles in
 
@@ -105,6 +106,21 @@ inline bool call_reaches(const uint8_t *call, const void *fn) {
     uint64_t target;
     memcpy(&target, stub + 6, 8);
     return call[0] == 0xe8 && stub[0] == 0xff && stub[1] == 0x25 && target == (uint64_t)fn;
+}
+
+/// a made-up effect: +0x80 its decl (name pointer at +8), +0x88 its render model (scale x, y, z at +0x110)
+inline uint8_t g_fx[0xa0], g_fx_decl[0xc8], g_fx_model[0x120];
+
+/// make g_fx an effect named name, its decl cleared and its model's scale 1
+inline void fx_named(const char *name) {
+    void *p = g_fx_decl, *m = g_fx_model;
+    const char *n = name;
+    memset(g_fx_decl, 0, sizeof g_fx_decl);
+    memcpy(g_fx_decl + 8, &n, 8);
+    memcpy(g_fx + 0x80, &p, 8);
+    memcpy(g_fx + 0x88, &m, 8);
+    float one = 1.0f;
+    for (int i = 0; i < 3; i++) memcpy(g_fx_model + 0x110 + 4 * i, &one, 4);
 }
 
 }  // namespace tew

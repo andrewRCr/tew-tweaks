@@ -7,11 +7,11 @@
 // dinput8.dll. no game files are replaced.
 //
 // what it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
-// or moved to the bottom right, and the rifle scope without the game's bars (hud.cpp); the stamina of the game's newer
-// PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to the 30 fps rate
-// the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before the gun is ready
-// (buffer.cpp). game.h holds every address and signature for this build of the game; settings.cpp reads
-// TEW_Tweaks.ini.
+// or moved to the bottom right (hud.cpp); the rifle scope without the game's bars (scope.cpp); the stamina of the
+// game's newer PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to
+// the 30 fps rate the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before
+// the gun is ready (buffer.cpp). game.h holds every address and signature for this build of the game; settings.cpp
+// reads TEW_Tweaks.ini.
 //
 // the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts, after this DLL
 // has loaded, so a worker thread waits for the expected code to appear before changing anything
@@ -30,6 +30,7 @@
 #include "arc-modkit/ini.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
+#include "features/scope.h"
 #include "core/settings.h"
 #include "features/stamina.h"
 
@@ -105,7 +106,7 @@ static DWORD WINAPI worker(LPVOID) {
         else if (!ui_on)
             modkit::log::line(1, "no UI calls to draw the scope by; scope as the game has it");
         else
-            hud::install_scope(base, s);
+            scope::install(base, s);
     }
     if (s.grab_drain_30fps) {
         if (!drain_code_matches(base))
