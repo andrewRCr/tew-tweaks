@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2 (2026-12-04)
+
+- The safe haven through the mirrors now follows your chapter camera and aim settings. The default
+  `safe_haven_camera=closer` brings the camera 15% nearer at the same height and field of view.
+  Set it to `match` for identical framing or `off` for the original safe haven camera.
+- Lowering your gun now hides the crosshair in the main story. Raising it to aim or hip-fire restores the
+  weapon's usual sights. Set `hide_crosshair_when_gun_lowered=0` for the original behavior.
+- You can keep your existing INI when updating. Both new settings use their defaults when omitted.
+
 ## 1.1 (2026-12-03)
 
 - Changed: TEW_Tweaks is now `TEW_Tweaks.asi`, loaded by Ultimate ASI Loader, which comes in the zip as `dinput8.dll`

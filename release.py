@@ -27,7 +27,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = 'TEW_Tweaks'
-TESTED_DLL = '850ee819377ace293aae3394b20eb0c7e90c71dd7b17155c0268c5d591c45194'  # 1.1, tested in game
+TESTED_DLL = '9e23a1a5b90ff5231ea22bb5ffc8d2d29ecd2a9bce418a569652797e043497ba'  # 1.2, tested in game
 # Ultimate ASI Loader, bundled as dinput8.dll: its release asset, the DLL in it, and its license (its repository's
 # `license` at the release's tag), the text THIRD-PARTY.md's third notice must hold
 LOADER_URL = ('https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.1.2/'
