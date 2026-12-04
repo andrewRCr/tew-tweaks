@@ -1,4 +1,4 @@
-# TEW_Tweaks
+# The Evil Within Tweaks
 
 Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
 
