@@ -58,7 +58,7 @@ static void log_shows_the_settings_and_refuses_another_exe() {
     DWORD got = 0;
     if (f != INVALID_HANDLE_VALUE) ReadFile(f, log, sizeof log - 1, &got, nullptr), CloseHandle(f);
     printf("log:\n%s", log);
-    bool ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 hub_camera=closer hud toward_edge=62.0 position=top_left "
+    bool ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 safe_haven_camera=closer hud toward_edge=62.0 position=top_left "
                           "fullscreen_scope=1 hide_crosshair_when_gun_lowered=1 stamina extra_base=casual_survival fixes grab_drain_30fps=1 gunplay "
                           "trigger_buffer_ms=150 log=1") &&
               strstr(log, "not the supported game version");

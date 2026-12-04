@@ -26,7 +26,7 @@ Settings read_settings(const wchar_t *path) {
     if (!(s.aim_distance >= 0.0f)) s.aim_distance = 0.0f;
     if (s.aim_distance > AIM_DISTANCE_MAX) s.aim_distance = AIM_DISTANCE_MAX;
     static const wchar_t *const cameras[] = {L"off", L"closer", L"match"};
-    s.hub_camera = get_choice(path, L"fov", L"hub_camera", cameras, 3, s.hub_camera);
+    s.safe_haven_camera = get_choice(path, L"fov", L"safe_haven_camera", cameras, 3, s.safe_haven_camera);
     s.hud_toward_edge = get_float(path, L"hud", L"toward_edge", s.hud_toward_edge);
     if (!(s.hud_toward_edge >= 0.0f)) s.hud_toward_edge = 0.0f;
     if (s.hud_toward_edge > 360.0f) s.hud_toward_edge = 360.0f;

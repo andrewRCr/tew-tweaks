@@ -137,7 +137,7 @@ static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *nam
     float fov, dist;
     memcpy(out, in, ENTRY_SIZE);
     entry_name(in, name, name_size);
-    bool hub = s.hub_camera && !_stricmp(profile, "playerviewpref/saferoom") && chapter_frame(out, name);
+    bool hub = s.safe_haven_camera && !_stricmp(profile, "playerviewpref/saferoom") && chapter_frame(out, name);
     memcpy(&fov, out + ENTRY_FOV, 4);
     memcpy(&dist, out + ENTRY_DISTANCE, 4);
     float nfov = fov, ndist = dist;
@@ -159,7 +159,7 @@ static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *nam
         kind = VIEW;
         if (s.fov > 0) nfov = scaled(fov, s.fov / STANDARD_FOV, s.fov);
     }
-    if (hub && s.hub_camera == 1) ndist *= 0.85f;
+    if (hub && s.safe_haven_camera == 1) ndist *= 0.85f;
     memcpy(out + ENTRY_FOV, &nfov, 4);
     memcpy(out + ENTRY_DISTANCE, &ndist, 4);
     return kind;
@@ -186,7 +186,7 @@ static void log_mode(const char *name, Kind kind, float fov0, float fov1, float 
 static void mode_change(void *view, const uint8_t *in, uint8_t *out) {
     char name[48];
     char profile[64] = "";
-    if (g_settings.hub_camera) profile_name(view, profile, sizeof profile);
+    if (g_settings.safe_haven_camera) profile_name(view, profile, sizeof profile);
     Kind kind = adjust(in, out, g_settings, name, sizeof name, profile);
     bool scope = kind == SCOPE;
     if (scope) g_scoped_at = GetTickCount64();
@@ -197,7 +197,7 @@ static void mode_change(void *view, const uint8_t *in, uint8_t *out) {
     float f0, f1, d0, d1;
     memcpy(&f0, in + ENTRY_FOV, 4), memcpy(&f1, out + ENTRY_FOV, 4);
     memcpy(&d0, in + ENTRY_DISTANCE, 4), memcpy(&d1, out + ENTRY_DISTANCE, 4);
-    if (g_settings.hub_camera)
+    if (g_settings.safe_haven_camera)
         modkit::log::line(2, "camera profile %s, mode %s, fov %.1f -> %.1f, distance %.1f -> %.1f",
                           profile, name, f0, f1, d0, d1);
     log_mode(name, kind, f0, f1, d0, d1);

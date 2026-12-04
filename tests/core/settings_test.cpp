@@ -73,8 +73,8 @@ static void settings_read_camera_ranges() {
                   {L"fov", L"aim_fov", L"10", 30},    {L"fov", L"aim_fov", L"150", 120},
                   {L"fov", L"aim_distance", L"40", 40}, {L"fov", L"aim_distance", L"0", 0},
                   {L"fov", L"aim_distance", L"-5", 0},  {L"fov", L"aim_distance", L"300", 85},
-                  {L"fov", L"hub_camera", L"match", 2}, {L"fov", L"hub_camera", L"off", 0},
-                  {L"fov", L"hub_camera", L"closer", 1}, {L"fov", L"hub_camera", L"50", 1}, {L"main", L"log", L"2", 2},          {L"main", L"log", L"7", 2},
+                  {L"fov", L"safe_haven_camera", L"match", 2}, {L"fov", L"safe_haven_camera", L"off", 0},
+                  {L"fov", L"safe_haven_camera", L"closer", 1}, {L"fov", L"safe_haven_camera", L"50", 1}, {L"main", L"log", L"2", 2},          {L"main", L"log", L"7", 2},
                   {L"main", L"log", L"-1", 0},         {nullptr, nullptr, nullptr, 0}};
     for (const auto &v : values) {
         DeleteFileW(path);
@@ -83,13 +83,13 @@ static void settings_read_camera_ranges() {
         WritePrivateProfileStringW(nullptr, nullptr, nullptr, path);
         Settings s = read_settings(path);
         if (!v.key) {  // a file without them: the shipped values
-            check(close_to(s.fov, 78) && close_to(s.aim_fov, 68) && close_to(s.aim_distance, 25) && s.hub_camera == 1 && s.log == 1,
+            check(close_to(s.fov, 78) && close_to(s.aim_fov, 68) && close_to(s.aim_distance, 25) && s.safe_haven_camera == 1 && s.log == 1,
                   "fov, aim_fov, aim_distance and log missing read as 78, 68, 25 and 1");
             continue;
         }
         float got = !wcscmp(v.key, L"fov")       ? s.fov
                     : !wcscmp(v.key, L"aim_fov") ? s.aim_fov
-                    : !wcscmp(v.key, L"hub_camera") ? (float)s.hub_camera
+                    : !wcscmp(v.key, L"safe_haven_camera") ? (float)s.safe_haven_camera
                     : !wcscmp(v.key, L"log")     ? (float)s.log
                                                  : s.aim_distance;
         char what[96];

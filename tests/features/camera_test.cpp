@@ -143,7 +143,7 @@ static void camera_hub_distance_tracks_the_active_profile() {
     };
     for (const auto &c : cases) {
         memcpy(decl + 8, &c.profile, sizeof c.profile);
-        camera::g_settings.hub_camera = c.preset;
+        camera::g_settings.safe_haven_camera = c.preset;
         float fov = !strcmp(c.mode, "shotgun_aim") ? 40 : !strcmp(c.mode, "rifle_aim0") ? 20 : 65;
         make_entry(in, c.mode, fov, c.distance);
         for (auto hook : {camera::h_set, camera::h_blend}) {
@@ -163,7 +163,7 @@ static void camera_hub_uses_the_chapter_frame_before_ini_settings() {
     memcpy(decl + 8, &profile, sizeof profile);
     camera::o_set = record;
     camera::g_settings = camera_settings(91, 73, 14);
-    camera::g_settings.hub_camera = 2;
+    camera::g_settings.safe_haven_camera = 2;
     struct {
         const char *mode;
         float source[6], want[6];  // fov, height, slide, distance, roll, pivot
@@ -178,17 +178,17 @@ static void camera_hub_uses_the_chapter_frame_before_ini_settings() {
         camera::h_set(view, in);
         for (int i = 0; i < 6; ++i)
             check(close_to(f_at(g_seen_entry, ENTRY_FOV + i * 4), c.want[i]), c.mode);
-        camera::g_settings.hub_camera = 1;
+        camera::g_settings.safe_haven_camera = 1;
         camera::h_set(view, in);
         for (int i = 0; i < 6; ++i) {
             float expected = i == 3 ? c.want[i] * 0.85f : c.want[i];
             check(close_to(f_at(g_seen_entry, ENTRY_FOV + i * 4), expected), c.mode);
         }
-        camera::g_settings.hub_camera = 2;
+        camera::g_settings.safe_haven_camera = 2;
         check(!memcmp(in + ENTRY_FOV, c.source, sizeof c.source), "original frame preserved");
     }
     camera::g_settings = camera_settings(0, 0, 0);
-    camera::g_settings.hub_camera = 2;
+    camera::g_settings.safe_haven_camera = 2;
     make_entry(in, "shotgun_aim", 40, 29);
     camera::h_set(view, in);
     check(f_at(g_seen_entry, ENTRY_FOV) == 48 && f_at(g_seen_entry, ENTRY_DISTANCE) == 10,
