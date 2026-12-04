@@ -52,7 +52,7 @@ bool install(uint8_t *base) {
     has_tag = reinterpret_cast<tag_fn>(base + RVA_ANIM_HAS_TAG);
     player_vtable = base + RVA_PLAYER_VTABLE;
     bool ok = modkit::redirect_call(base + RVA_SIGHT_ALLOWED_CALL, (const void *)allowed);
-    modkit::log::line(1, ok ? "raised gun crosshair on" : "couldn't redirect the sighting HUD; crosshair unchanged");
+    modkit::log::line(1, ok ? "hide crosshair when gun lowered: on" : "couldn't redirect the sighting HUD; crosshair unchanged");
     return ok;
 }
 

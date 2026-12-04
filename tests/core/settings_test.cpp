@@ -127,11 +127,11 @@ static void settings_crosshair_follows_the_gun_unless_disabled() {
     _snwprintf(path, MAX_PATH, L"%lstew_tweaks_crosshair_test.ini", tmp);
     DeleteFileW(path);
     WritePrivateProfileStringW(L"hud", L"position", L"top_left", path);
-    check(read_settings(path).crosshair_when_gun_raised, "an existing ini with no crosshair setting enables it");
-    WritePrivateProfileStringW(L"hud", L"crosshair_when_gun_raised", L"0", path);
-    check(!read_settings(path).crosshair_when_gun_raised, "zero keeps the game's crosshair");
-    WritePrivateProfileStringW(L"hud", L"crosshair_when_gun_raised", L"1", path);
-    check(read_settings(path).crosshair_when_gun_raised, "one follows the gun posture");
+    check(read_settings(path).hide_crosshair_when_gun_lowered, "an existing ini with no crosshair setting enables it");
+    WritePrivateProfileStringW(L"hud", L"hide_crosshair_when_gun_lowered", L"0", path);
+    check(!read_settings(path).hide_crosshair_when_gun_lowered, "zero keeps the game's crosshair");
+    WritePrivateProfileStringW(L"hud", L"hide_crosshair_when_gun_lowered", L"1", path);
+    check(read_settings(path).hide_crosshair_when_gun_lowered, "one follows the gun posture");
     DeleteFileW(path);
 }
 

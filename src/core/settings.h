@@ -32,7 +32,7 @@ struct Settings {
     float hud_toward_edge = 62.0f;  ///< [hud] toward_edge: up at top_left, down at bottom_right; layout units, 0 to 360
     int hud_position = 0;           ///< [hud] position: 0 top_left, 1 bottom_right
     bool fullscreen_scope = true;   ///< [hud] fullscreen_scope
-    bool crosshair_when_gun_raised = true;  ///< [hud] crosshair_when_gun_raised: hide the reticle while the gun is lowered
+    bool hide_crosshair_when_gun_lowered = true;  ///< [hud] hide_crosshair_when_gun_lowered: hide the reticle while the gun is lowered
     int stamina = 1;                ///< [stamina] extra_base: 0 off, 1 Casual and Survival, 2 every difficulty
     bool grab_drain_30fps = true;   ///< [fixes] grab_drain_30fps: a grab's drain at its 30 fps speed at any frame rate
     int trigger_buffer_ms = 150;    ///< [gunplay] trigger_buffer_ms: fire held this long after an early release; 0 off

@@ -31,7 +31,7 @@ Settings read_settings(const wchar_t *path) {
     if (!(s.hud_toward_edge >= 0.0f)) s.hud_toward_edge = 0.0f;
     if (s.hud_toward_edge > 360.0f) s.hud_toward_edge = 360.0f;
     s.hud_position = get_choice(path, L"hud", L"position", positions, 2, 0);
-    s.crosshair_when_gun_raised = get_int(path, L"hud", L"crosshair_when_gun_raised", s.crosshair_when_gun_raised) != 0;
+    s.hide_crosshair_when_gun_lowered = get_int(path, L"hud", L"hide_crosshair_when_gun_lowered", s.hide_crosshair_when_gun_lowered) != 0;
     s.fullscreen_scope = get_int(path, L"hud", L"fullscreen_scope", s.fullscreen_scope) != 0;
     // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival
     s.stamina = get_choice(path, L"stamina", L"extra_base", stamina, 3, 1);

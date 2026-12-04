@@ -59,10 +59,10 @@ static DWORD WINAPI worker(LPVOID) {
     uint32_t ts = modkit::pe_timestamp(base);
     modkit::log::line(1,
                       "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f hub_camera=%s hud "
-                      "toward_edge=%.1f position=%s fullscreen_scope=%d crosshair_when_gun_raised=%d stamina extra_base=%s fixes "
+                      "toward_edge=%.1f position=%s fullscreen_scope=%d hide_crosshair_when_gun_lowered=%d stamina extra_base=%s fixes "
                       "grab_drain_30fps=%d gunplay trigger_buffer_ms=%d log=%d",
                       VERSION, ts, s.fov, s.aim_fov, s.aim_distance, HUB_CAMERAS[s.hub_camera], s.hud_toward_edge,
-                      HUD_POSITIONS[s.hud_position], s.fullscreen_scope, s.crosshair_when_gun_raised, STAMINA_NAMES[s.stamina], s.grab_drain_30fps,
+                      HUD_POSITIONS[s.hud_position], s.fullscreen_scope, s.hide_crosshair_when_gun_lowered, STAMINA_NAMES[s.stamina], s.grab_drain_30fps,
                       s.trigger_buffer_ms, s.log);
     if (ts != EXPECT_TIMESTAMP) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
@@ -111,7 +111,7 @@ static DWORD WINAPI worker(LPVOID) {
         else
             scope::install(base, s);
     }
-    if (s.crosshair_when_gun_raised) crosshair::install(base);
+    if (s.hide_crosshair_when_gun_lowered) crosshair::install(base);
     if (s.grab_drain_30fps) {
         if (!drain_code_matches(base))
             modkit::log::line(1, "damage code differs from the supported version; drains as the game has them");
