@@ -12,6 +12,7 @@
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
 #include "core/game.h"
+#include "features/camera.h"
 
 namespace tew::crosshair {
 
@@ -23,6 +24,8 @@ static const void *player_vtable;
 
 static bool allowed(void *player) {
     if (!o_allowed(player)) return false;
+    // this HUD also draws the rifle scope, which stays up while the reload animation lowers the gun
+    if (camera::scoped()) return true;
     const void *vt = nullptr;
     uint16_t tags[3];
     auto *p = static_cast<uint8_t *>(player);

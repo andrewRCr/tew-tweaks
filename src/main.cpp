@@ -111,7 +111,12 @@ static DWORD WINAPI worker(LPVOID) {
         else
             scope::install(base, s);
     }
-    if (s.hide_crosshair_when_gun_lowered) crosshair::install(base);
+    if (s.hide_crosshair_when_gun_lowered) {
+        if (camera_on)
+            crosshair::install(base);
+        else
+            modkit::log::line(1, "scope camera state unavailable; crosshair as the game has it");
+    }
     if (s.grab_drain_30fps) {
         if (!drain_code_matches(base))
             modkit::log::line(1, "damage code differs from the supported version; drains as the game has them");
