@@ -6,6 +6,8 @@
 //
 // camera.cpp is compiled into this file, so a case can reach its own state
 
+#include <initializer_list>
+
 #include "features/camera.cpp"
 
 #include "../fakes.h"
@@ -115,6 +117,85 @@ static void camera_hooks_pass_a_changed_copy() {  // never the caller's entry
           "set hook passes the view and a changed copy");
 }
 
+static void camera_hub_distance_tracks_the_active_profile() {
+    uint8_t view[0x90]{}, decl[0x50]{}, in[ENTRY_SIZE];
+    const void *pref = decl;
+    memcpy(view + 0x78, &pref, sizeof pref);
+    camera::o_set = record;
+    camera::o_blend = record;
+    struct {
+        const char *profile, *mode;
+        int preset;
+        float distance, want;
+    } cases[] = {
+        {"playerviewpref/st00", "idle", 2, 39, 39},
+        {"playerviewpref/saferoom", "idle", 2, 39, 95},
+        {"playerviewpref/lockerroom", "run_left", 2, 39, 39},
+        {"playerviewpref/saferoom", "run_backward", 1, 74, 102},
+        {"playerviewpref/saferoom", "sneak_backward", 2, 70, 90},
+        {"playerviewpref/saferoom", "sneak_idle", 2, 55, 90},
+        {"playerviewpref/saferoom", "idle", 0, 39, 39},
+        {"playerviewpref/saferoom", "idle", 2, 52, 52},
+        {"playerviewpref/saferoom", "upstair", 2, 80, 80},
+        {"playerviewpref/saferoom", "shotgun_aim", 2, 29, 35},
+        {"playerviewpref/saferoom", "rifle_aim0", 2, 50, 50},
+        {nullptr, "idle", 2, 39, 39},
+    };
+    for (const auto &c : cases) {
+        memcpy(decl + 8, &c.profile, sizeof c.profile);
+        camera::g_settings.hub_camera = c.preset;
+        float fov = !strcmp(c.mode, "shotgun_aim") ? 40 : !strcmp(c.mode, "rifle_aim0") ? 20 : 65;
+        make_entry(in, c.mode, fov, c.distance);
+        for (auto hook : {camera::h_set, camera::h_blend}) {
+            hook(view, in);
+            check(close_to(f_at(g_seen_entry, ENTRY_DISTANCE), c.want) &&
+                      close_to(f_at(in, ENTRY_DISTANCE), c.distance), c.mode);
+        }
+    }
+    camera::g_settings = Settings();
+}
+
+static void camera_hub_uses_the_chapter_frame_before_ini_settings() {
+    uint8_t view[0x90]{}, decl[0x50]{}, in[ENTRY_SIZE];
+    const void *pref = decl;
+    const char *profile = "playerviewpref/saferoom";
+    memcpy(view + 0x78, &pref, sizeof pref);
+    memcpy(decl + 8, &profile, sizeof profile);
+    camera::o_set = record;
+    camera::g_settings = camera_settings(91, 73, 14);
+    camera::g_settings.hub_camera = 2;
+    struct {
+        const char *mode;
+        float source[6], want[6];  // fov, height, slide, distance, roll, pivot
+    } cases[] = {
+        {"idle", {65, 11, 7, 39, 0, 17}, {91, 5, 27, 95, 0, 0}},
+        {"shotgun_aim", {40, 7, 16, 29, 0, 17}, {73, 6, 24, 24, 0, 25}},
+        {"sneak_right", {65, -45, 21.451613f, 55.129032f, 0, 24.885305f}, {91, -27, 25, 90, 0, 0}},
+    };
+    for (const auto &c : cases) {
+        make_entry(in, c.mode, 0, 0);
+        memcpy(in + ENTRY_FOV, c.source, sizeof c.source);
+        camera::h_set(view, in);
+        for (int i = 0; i < 6; ++i)
+            check(close_to(f_at(g_seen_entry, ENTRY_FOV + i * 4), c.want[i]), c.mode);
+        camera::g_settings.hub_camera = 1;
+        camera::h_set(view, in);
+        for (int i = 0; i < 6; ++i) {
+            float expected = i == 3 ? c.want[i] * 0.85f : c.want[i];
+            check(close_to(f_at(g_seen_entry, ENTRY_FOV + i * 4), expected), c.mode);
+        }
+        camera::g_settings.hub_camera = 2;
+        check(!memcmp(in + ENTRY_FOV, c.source, sizeof c.source), "original frame preserved");
+    }
+    camera::g_settings = camera_settings(0, 0, 0);
+    camera::g_settings.hub_camera = 2;
+    make_entry(in, "shotgun_aim", 40, 29);
+    camera::h_set(view, in);
+    check(f_at(g_seen_entry, ENTRY_FOV) == 48 && f_at(g_seen_entry, ENTRY_DISTANCE) == 10,
+          "with the FOV and aim distance overrides off, use the chapter gun aim");
+    camera::g_settings = Settings();
+}
+
 // a mode change as the camera's hooks see it (for the scope state).
 // each change of mode tells whether the camera is in the gun aim or a scope, which the trigger buffer goes by.
 static void camera_knows_the_gun_aim() {
@@ -127,7 +208,7 @@ static void camera_knows_the_gun_aim() {
     for (const auto &m : modes) {
         uint8_t in[ENTRY_SIZE], out[ENTRY_SIZE];
         make_entry(in, m.name, m.fov, 10);
-        camera::mode_change(in, out);
+        camera::mode_change(nullptr, in, out);
         char what[80];
         snprintf(what, sizeof what, "after %s, a gun aim: %d (want %d)", m.name, camera::gun_aim(), m.want);
         check(camera::gun_aim() == m.want, what);
@@ -193,6 +274,8 @@ static const modkit::test::Case CASES[] = {
     CASE(camera_settings_at_0_pass_through),
     CASE(camera_other_gun_aims),
     CASE(camera_hooks_pass_a_changed_copy),
+    CASE(camera_hub_distance_tracks_the_active_profile),
+    CASE(camera_hub_uses_the_chapter_frame_before_ini_settings),
     CASE(camera_code_match_and_redirect),
     CASE(camera_knows_the_gun_aim),
     CASE(install_camera),

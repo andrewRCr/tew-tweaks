@@ -22,10 +22,16 @@ inline constexpr uint32_t RVA_SET = 0x912700u;         ///< idPlayerView: set a 
 inline constexpr uint32_t RVA_BLEND_CALL = 0x9131a5u;  ///< the blend's one call, in the mode change
 inline constexpr uint32_t RVA_SET_CALL = 0x911f06u;    ///< the set's one call
 
+/// idPlayerView::prefDecl, the active idDeclPlayerViewPref (an idResource with its name at DECL_NAME)
+inline constexpr int VIEW_PREF_DECL = 0x78;
+
 /// a mode entry (idDeclPlayerViewPref::detail, 0x60 bytes): +0x00 usageName (idStr: +0x00 length, +0x08 text),
 /// +0x28 viewingAngle (horizontal degrees), +0x2c height, +0x30 slide, +0x34 distance, +0x4c blend time (ms)
 inline constexpr int ENTRY_SIZE = 0x60;
 inline constexpr int ENTRY_FOV = 0x28;       ///< a mode entry's viewingAngle
+inline constexpr int ENTRY_HEIGHT = 0x2c;    ///< a mode entry's height
+inline constexpr int ENTRY_SLIDE = 0x30;     ///< a mode entry's side offset
+inline constexpr int ENTRY_PIVOT = 0x3c;     ///< a mode entry's pivot distance
 inline constexpr int ENTRY_DISTANCE = 0x34;  ///< a mode entry's distance
 
 /// the blend's first bytes
@@ -40,6 +46,21 @@ inline constexpr uint8_t SIG_SET[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 
 inline constexpr uint8_t SIG_BLEND_CALL[] = {0x48, 0x8d, 0x54, 0x24, 0x30, 0x48, 0x8b, 0xcf, 0xe8};
 /// the set's call with the 8 bytes before it
 inline constexpr uint8_t SIG_SET_CALL[] = {0x00, 0x48, 0x8d, 0x55, 0x87, 0x48, 0x8b, 0xcf, 0xe8};
+
+// ---- sighting HUD (crosshair.cpp) --------------------------------------------------------------------------------
+
+inline constexpr uint32_t RVA_SIGHT_ALLOWED_CALL = 0x983967;  ///< tngHUD_Sighting's visibility check on its player
+inline constexpr uint32_t RVA_SIGHT_ALLOWED = 0x7b94d0;       ///< the player's original visibility check
+inline constexpr uint32_t RVA_ANIM_HAS_TAG = 0x908cd0;        ///< whether an active Morpheme node carries the tag
+inline constexpr int PLAYER_ANIMATION = 0x500;                ///< idPlayer's animation controller
+inline constexpr int ANIM_MODEL = 0x8;                        ///< the animation controller's Morpheme model
+inline constexpr int MODEL_NETWORK = 0xa8;                    ///< the model's animation network
+inline constexpr int NETWORK_TAG_TABLE = 0xe0;                ///< node tags used by the animation tag query
+inline constexpr int BODY_HIGH_TAG = 0x1b20;                  ///< BODY_AIMHIGH, BODY_AIMLOW and BODY_LOWER, three shorts
+inline constexpr uint8_t SIG_SIGHT_CALL[] = {0x48, 0x8b, 0xcf, 0xe8};  ///< the HUD passes its idPlayer in rcx
+inline constexpr uint8_t SIG_SIGHT_ALLOWED[] = {0x40, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x89, 0x5c, 0x24, 0x30};
+inline constexpr uint8_t SIG_ANIM_HAS_TAG[] = {0x48, 0x83, 0xec, 0x08, 0xb8, 0xff, 0xff, 0x00, 0x00, 0x44, 0x0f,
+                                              0xb7, 0xca, 0x66, 0x3b, 0xd0, 0x75, 0x07};
 
 // ---- UI placement (hud.cpp) --------------------------------------------------------------------------------------
 
@@ -65,7 +86,7 @@ inline constexpr int SPRITE_INSTANCE = 0x38;
 inline constexpr int INSTANCE_NAME = 0x60;   ///< idSWFSpriteInstance: its name
 inline constexpr int EFFECT_DECL = 0x80;     ///< an effect's tngDeclParticle
 inline constexpr int EFFECT_MODEL = 0x88;    ///< an effect's render model
-inline constexpr int DECL_NAME = 0x8;        ///< tngDeclParticle: its name
+inline constexpr int DECL_NAME = 0x8;        ///< idResource: its name
 inline constexpr int DECL_STAGES = 104;      ///< tngDeclParticle: its stage list
 inline constexpr int DECL_NSTAGES = 112;     ///< tngDeclParticle: its stage count
 inline constexpr int DECL_FLAGS = 0xc1;      ///< tngDeclParticle: flags (bit 1: stretched with no bars)
@@ -214,6 +235,9 @@ inline constexpr int KIND_CHARGED = 6;
 bool code_matches(const uint8_t *base);
 /// Calc and its four callers, each aimed at it, and the sprite render's start
 bool hud_code_matches(const uint8_t *base);
+
+/// the sighting HUD checks visibility through the expected call and the animation tag reader matches
+bool crosshair_code_matches(const uint8_t *base);
 /// the forced letterbox's function and its one call
 bool lb_code_matches(const uint8_t *base);
 /// the stamina function and its call, the two game functions, and idGameLocal's vtable slots pointing at them

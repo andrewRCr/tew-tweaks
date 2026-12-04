@@ -14,6 +14,12 @@ bool code_matches(const uint8_t *base) {
            modkit::call_matches(base, RVA_SET_CALL, SIG_SET_CALL, RVA_SET);
 }
 
+bool crosshair_code_matches(const uint8_t *base) {
+    return modkit::bytes_at(base, RVA_SIGHT_ALLOWED, SIG_SIGHT_ALLOWED) &&
+           modkit::bytes_at(base, RVA_ANIM_HAS_TAG, SIG_ANIM_HAS_TAG) &&
+           modkit::call_matches(base, RVA_SIGHT_ALLOWED_CALL, SIG_SIGHT_CALL, RVA_SIGHT_ALLOWED);
+}
+
 bool hud_code_matches(const uint8_t *base) {
     return modkit::bytes_at(base, RVA_CALC, SIG_CALC) && modkit::bytes_at(base, RVA_UI_RENDER, SIG_UI_RENDER) &&
            modkit::call_matches(base, RVA_UI_SPRITE, SIG_UI_SPRITE, RVA_CALC) &&

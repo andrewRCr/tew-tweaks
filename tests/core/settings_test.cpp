@@ -73,7 +73,8 @@ static void settings_read_camera_ranges() {
                   {L"fov", L"aim_fov", L"10", 30},    {L"fov", L"aim_fov", L"150", 120},
                   {L"fov", L"aim_distance", L"40", 40}, {L"fov", L"aim_distance", L"0", 0},
                   {L"fov", L"aim_distance", L"-5", 0},  {L"fov", L"aim_distance", L"300", 85},
-                  {L"main", L"log", L"2", 2},          {L"main", L"log", L"7", 2},
+                  {L"fov", L"hub_camera", L"match", 2}, {L"fov", L"hub_camera", L"off", 0},
+                  {L"fov", L"hub_camera", L"closer", 1}, {L"fov", L"hub_camera", L"50", 1}, {L"main", L"log", L"2", 2},          {L"main", L"log", L"7", 2},
                   {L"main", L"log", L"-1", 0},         {nullptr, nullptr, nullptr, 0}};
     for (const auto &v : values) {
         DeleteFileW(path);
@@ -82,12 +83,13 @@ static void settings_read_camera_ranges() {
         WritePrivateProfileStringW(nullptr, nullptr, nullptr, path);
         Settings s = read_settings(path);
         if (!v.key) {  // a file without them: the shipped values
-            check(close_to(s.fov, 78) && close_to(s.aim_fov, 68) && close_to(s.aim_distance, 25) && s.log == 1,
+            check(close_to(s.fov, 78) && close_to(s.aim_fov, 68) && close_to(s.aim_distance, 25) && s.hub_camera == 1 && s.log == 1,
                   "fov, aim_fov, aim_distance and log missing read as 78, 68, 25 and 1");
             continue;
         }
         float got = !wcscmp(v.key, L"fov")       ? s.fov
                     : !wcscmp(v.key, L"aim_fov") ? s.aim_fov
+                    : !wcscmp(v.key, L"hub_camera") ? (float)s.hub_camera
                     : !wcscmp(v.key, L"log")     ? (float)s.log
                                                  : s.aim_distance;
         char what[96];
@@ -119,6 +121,20 @@ static void settings_read_grab_drain_30fps() {
     DeleteFileW(path);
 }
 
+static void settings_crosshair_follows_the_gun_unless_disabled() {
+    wchar_t tmp[MAX_PATH], path[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    _snwprintf(path, MAX_PATH, L"%lstew_tweaks_crosshair_test.ini", tmp);
+    DeleteFileW(path);
+    WritePrivateProfileStringW(L"hud", L"position", L"top_left", path);
+    check(read_settings(path).crosshair_when_gun_raised, "an existing ini with no crosshair setting enables it");
+    WritePrivateProfileStringW(L"hud", L"crosshair_when_gun_raised", L"0", path);
+    check(!read_settings(path).crosshair_when_gun_raised, "zero keeps the game's crosshair");
+    WritePrivateProfileStringW(L"hud", L"crosshair_when_gun_raised", L"1", path);
+    check(read_settings(path).crosshair_when_gun_raised, "one follows the gun posture");
+    DeleteFileW(path);
+}
+
 static void settings_read_trigger_buffer_ms() {
     wchar_t tmp[MAX_PATH], path[MAX_PATH];
     GetTempPathW(MAX_PATH, tmp);
@@ -147,6 +163,7 @@ static const modkit::test::Case CASES[] = {
     CASE(settings_read_camera_ranges),
     CASE(settings_read_grab_drain_30fps),
     CASE(settings_read_trigger_buffer_ms),
+    CASE(settings_crosshair_follows_the_gun_unless_disabled),
 };
 
 int main(int argc, char **argv) { return modkit::test::run(CASES, argc, argv); }

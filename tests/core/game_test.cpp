@@ -37,6 +37,7 @@ static void real_game_code_matches() {
     bool all = done == (size_t)sz.QuadPart && done > 0x400;
     check(all && modkit::pe_timestamp(img) == EXPECT_TIMESTAMP, "the image's PE timestamp is the supported build's");
     check(all && code_matches(img), "the real code matches");
+    check(all && crosshair_code_matches(img), "the real sighting HUD and animation tag reader match");
     check(all && hud_code_matches(img), "the real UI code matches");
     check(all && lb_code_matches(img), "the real letterbox code matches");
     check(all && skill_code_matches(img), "the real upgrade screen code matches");

@@ -17,6 +17,7 @@
 
 #include "features/camera.h"
 
+#include <cmath>
 #include <stdio.h>
 #include <string.h>
 
@@ -81,17 +82,64 @@ static float scaled(float fov, float k, float cap) {
     return n > MAX_FOV ? MAX_FOV : n;
 }
 
+// the locker room shares movement entries with the hospital, so identify the active profile by its resource name
+static void profile_name(const void *view, char *out, size_t size) {
+    const uint8_t *pref = nullptr;
+    const char *text = nullptr;
+    if (view && modkit::read((const uint8_t *)view + VIEW_PREF_DECL, &pref) && pref)
+        modkit::read(pref + DECL_NAME, &text);
+    modkit::read_text(text, out, size);
+}
+
+// the safe room and chapter (st00) profiles differ in framing for these modes.
+// use the chapter framing before applying the player's FOV and aim settings; the hub supplies the transition timing.
+static bool chapter_frame(uint8_t *entry, const char *name) {
+    static constexpr struct {
+        const char *mode;
+        float hub_distance, hub_fov;
+        float fov, height, slide, distance, pivot;
+    } frames[] = {
+        {"idle",           39, 65, 65,   5,  27,  95, 0},
+        {"run_forward",    39, 65, 65,   5,  27,  95, 0},
+        {"run_left",       39, 65, 65,   5,  20,  95, 0},
+        {"run_right",      39, 65, 65,   5,  35,  95, 0},
+        {"run_backward",   74, 65, 65,   0,  35, 120, -0.46594982f},
+        {"sneak_idle",     55, 65, 75, -27,  25,  90, 0},
+        {"sneak_forward",  55, 65, 75, -27,  25,  90, 0},
+        {"sneak_left",     55, 65, 75, -27, -20,  90, 0},
+        {"sneak_right", 55.129032f, 65, 75, -27, 25, 90, 0},
+        {"sneak_backward", 70, 65, 75, -27,  25,  90, 0},
+        {"shotgun_aim",    29, 40, 48,   6,  24,  10, 25},
+    };
+    float dist, angle;
+    memcpy(&dist, entry + ENTRY_DISTANCE, sizeof dist);
+    memcpy(&angle, entry + ENTRY_FOV, sizeof angle);
+    for (const auto &f : frames) {
+        if (angle != f.hub_fov || !(std::fabs(dist - f.hub_distance) <= 0.001f) ||
+            strcmp(name, f.mode)) continue;
+        memcpy(entry + ENTRY_FOV, &f.fov, sizeof f.fov);
+        memcpy(entry + ENTRY_HEIGHT, &f.height, sizeof f.height);
+        memcpy(entry + ENTRY_SLIDE, &f.slide, sizeof f.slide);
+        memcpy(entry + ENTRY_DISTANCE, &f.distance, sizeof f.distance);
+        memcpy(entry + ENTRY_PIVOT, &f.pivot, sizeof f.pivot);
+        return true;
+    }
+    return false;
+}
+
 // copy a mode entry into out and change its field of view and, for an aim, its distance. every mode moves in
 // proportion with its anchor: the standard view for views, the gun aim for aims. none ends up wider than the standard
 // view (or the gun aim, if that is set wider) unless the game already sets it wider: at the defaults sneaking (75
 // unmodded) and stairs (70) come to 78 with walking, ladders keep 80, and a melee or launcher aim of 60 stops at 78,
 // not 85. scopes pass through unchanged.
-static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *name, size_t name_size) {
+static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *name, size_t name_size,
+                   const char *profile = "") {
     float fov, dist;
     memcpy(out, in, ENTRY_SIZE);
-    memcpy(&fov, in + ENTRY_FOV, 4);
-    memcpy(&dist, in + ENTRY_DISTANCE, 4);
     entry_name(in, name, name_size);
+    bool hub = s.hub_camera && !_stricmp(profile, "playerviewpref/saferoom") && chapter_frame(out, name);
+    memcpy(&fov, out + ENTRY_FOV, 4);
+    memcpy(&dist, out + ENTRY_DISTANCE, 4);
     float nfov = fov, ndist = dist;
     Kind kind;
     if (!(fov >= SCOPE_BELOW)) {
@@ -111,6 +159,7 @@ static Kind adjust(const uint8_t *in, uint8_t *out, const Settings &s, char *nam
         kind = VIEW;
         if (s.fov > 0) nfov = scaled(fov, s.fov / STANDARD_FOV, s.fov);
     }
+    if (hub && s.hub_camera == 1) ndist *= 0.85f;
     memcpy(out + ENTRY_FOV, &nfov, 4);
     memcpy(out + ENTRY_DISTANCE, &ndist, 4);
     return kind;
@@ -134,9 +183,11 @@ static void log_mode(const char *name, Kind kind, float fov0, float fov1, float 
 }
 
 // a mode change: the entry changed into out by the settings, the scope state noted, the mode logged
-static void mode_change(const uint8_t *in, uint8_t *out) {
+static void mode_change(void *view, const uint8_t *in, uint8_t *out) {
     char name[48];
-    Kind kind = adjust(in, out, g_settings, name, sizeof name);
+    char profile[64] = "";
+    if (g_settings.hub_camera) profile_name(view, profile, sizeof profile);
+    Kind kind = adjust(in, out, g_settings, name, sizeof name, profile);
     bool scope = kind == SCOPE;
     if (scope) g_scoped_at = GetTickCount64();
     if (g_scoped != scope) modkit::log::line(2, "camera %s scope (%s)", scope ? "into" : "out of", name);
@@ -146,18 +197,21 @@ static void mode_change(const uint8_t *in, uint8_t *out) {
     float f0, f1, d0, d1;
     memcpy(&f0, in + ENTRY_FOV, 4), memcpy(&f1, out + ENTRY_FOV, 4);
     memcpy(&d0, in + ENTRY_DISTANCE, 4), memcpy(&d1, out + ENTRY_DISTANCE, 4);
+    if (g_settings.hub_camera)
+        modkit::log::line(2, "camera profile %s, mode %s, fov %.1f -> %.1f, distance %.1f -> %.1f",
+                          profile, name, f0, f1, d0, d1);
     log_mode(name, kind, f0, f1, d0, d1);
 }
 
 static void h_blend(void *view, const void *entry) {
     uint64_t copy[ENTRY_SIZE / 8];
-    mode_change((const uint8_t *)entry, (uint8_t *)copy);
+    mode_change(view, (const uint8_t *)entry, (uint8_t *)copy);
     o_blend(view, copy);
 }
 
 static void h_set(void *view, const void *entry) {
     uint64_t copy[ENTRY_SIZE / 8];
-    mode_change((const uint8_t *)entry, (uint8_t *)copy);
+    mode_change(view, (const uint8_t *)entry, (uint8_t *)copy);
     o_set(view, copy);
 }
 

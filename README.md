@@ -6,6 +6,7 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
   adjustable camera distance when aiming (mod defaults: 65 → 78 `fov`; 48 → 68 `aim_fov`; 0 → 25 `aim_distance`);
   camera modes that scale wider than the standard view are clamped appropriately (e.g., crouched, climbing stairs,
   ladders), and rifle scopes are left alone.
+- **Hospital camera:** the hospital safe area uses your chapter field of view. By default, the camera sits a little closer to your character.
 - **HUD repositioning:** the player HUD (health, stamina, match/ammo count) is raised to a more natural height when
   playing without the game's letterboxing (black bars); it can also be re-anchored to the bottom-right of the screen
   rather than the top-left (mod defaults: raised, `top_left`). Partner HUD and other UI elements are adjusted
@@ -13,6 +14,7 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
   anchoring does not impact DLC.
 - **Fullscreen scopes:** in the unmodded game, the letterboxing applies to the rifle scopes even when otherwise
   disabled; this option removes the bars there and fills the screen with the scope instead (mod default: enabled).
+- **Gun crosshair:** the crosshair appears when you raise your gun to aim or hip-fire and disappears when you lower it.
 - **Updated base stamina:** in the newer official game builds (non-Steam), the developers addressed a common gameplay
   complaint by raising the player's base stamina from 3 → 5 seconds (with upgrades scaling accordingly); the mod
   ports this change, with the upgrade screen to match (by default, as in the updated official game, this only applies
@@ -65,9 +67,11 @@ launch options too, unless another ASI mod still uses the loader.
 | `fov`          | 78      | 65       | `[fov]`: horizontal field of view of the standard camera, 40 to 120 (0 off); every other mode that isn't an aim moves with it in proportion, up to this view |
 | `aim_fov`      | 68      | 48       | `[fov]`: horizontal field of view while aiming a gun, 30 to 120 (0 off); other aims narrower than the standard camera move with it in proportion, up to the standard view |
 | `aim_distance` | 25      | 0        | `[fov]`: added to the camera's distance from the character while aiming (the gun aim's is 10), up to 85, which puts it as far back as the standard view's 95 |
+| `hub_camera` | closer | off | `[fov]`: hospital camera while standing, walking, sneaking, and aiming a gun. `match` uses chapter framing with your FOV and aim settings. `closer` reduces that final distance by 15% and keeps the same field of view, camera height, and shoulder offset. `off` keeps the hospital’s original camera profile. |
 | `toward_edge`  | 62      | 0        | `[hud]`: with the letterbox off, moves the HUD this much toward its edge of the screen (up at `top_left`, down at `bottom_right`), in units of a 720-line screen (a letterbox bar is 104 at 16:9), up to 360 |
 | `position`     | top_left | top_left | `[hud]`: `top_left` where the game puts the HUD, `bottom_right` in the bottom-right corner (main story only) |
 | `fullscreen_scope` | 1   | 0        | `[hud]`: with the letterbox off, 1 keeps the bars off in the rifle scope and fills the screen with its image; 0 leaves the game's bars, and the raised HUD drops back below them while scoped |
+| `crosshair_when_gun_raised` | 1 | 0 | `[hud]`: in the main story, show the crosshair while your gun is raised for aiming or hip fire. Set to 0 for the game’s usual crosshair. |
 | `extra_base`   | casual_survival | off | `[stamina]`: in the main story, stamina as the game's newer (non-Steam) PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it, unmodded |
 | `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 off |
 | `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, up to 500. Main story only, and not for the crossbow or hip fire |

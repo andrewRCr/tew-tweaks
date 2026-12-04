@@ -75,7 +75,7 @@ static void hud_reset() {
 static void camera_mode(const char *name, float fov, float dist) {
     uint8_t e[ENTRY_SIZE], o[ENTRY_SIZE];
     make_entry(e, name, fov, dist);
-    camera::mode_change(e, o);
+    camera::mode_change(nullptr, e, o);
 }
 
 // a made-up element that names itself both ways: as a sprite record (+0x38 its instance, whose +0x60 points to its
