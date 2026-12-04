@@ -32,6 +32,9 @@ run together, and each TEW_Tweaks release is tested alongside it.
 - Both can widen the field of view. EvilWithinFix's `FOV.Scale` widens every view alike, aiming included; TEW_Tweaks
   sets the standard and aiming views separately. Use one: set `FOV.Scale` to 1, or TEW_Tweaks' `fov` and `aim_fov` to
   0. With both on, they stack. TEW_Tweaks' aiming distance works either way.
+- From version 1.4.0, EvilWithinFix comes as `EvilWithinFix.asi` with the same Ultimate ASI Loader as `dinput8.dll`
+  (v10.1.2). Extract both zips into the game's folder in either order: EvilWithinFix 1.4.0's `dinput8.dll` and this
+  one's are the same file.
 
 ## What it needs
 
@@ -79,7 +82,8 @@ alone. A number at 0 turns its setting off.
 
 Version 1.1 was tested on the Steam version's last update with the letterbox off, on Nightmare saves in the main
 story: on Linux under Proton 11.0 at 3840x2160 (16:9) and 60 fps, with the bundled loader, without it (renamed to
-`dinput8.dll`), and alongside EvilWithinFix 1.3.1; and on Windows 11 at 2560x1440 (16:9) with the bundled loader.
+`dinput8.dll`), and alongside EvilWithinFix 1.3.1 and 1.4.0; and on Windows 11 at 2560x1440 (16:9) with the bundled
+loader, alone and alongside EvilWithinFix 1.4.0.
 
 Not tested: other resolutions and aspect ratios (ultrawide among them), and the DLCs. The upgrade screen's
 new sprint times were seen in game in English only; the other six languages' text was checked against the newer
