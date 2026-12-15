@@ -95,13 +95,15 @@ alone. A number at 0 turns its setting off.
 
 ## Tested
 
-Version 1.2 was tested in the main story of the Steam build with letterboxing off, on SteamOS under Proton 11.0
-at 3840x2160 and on Windows 11 at 2560x1440, using the bundled loader and EvilWithinFix 1.4.0. The Windows test
-used a settings file from version 1.1. Both new settings took their defaults.
+Version 1.3 was tested in the main story of the Steam build with letterboxing off, on SteamOS under Proton 11.0
+at 3840x2160 (`extra_base_accuracy=all` on Nightmare, Handgun levels 1 and 5 and Magnum level 1) and on Windows 11
+at 2560x1440, using the bundled loader and EvilWithinFix 1.4.0. The Windows test kept a settings file from version
+1.1, confirming that the missing `extra_base_accuracy` key took its default (`casual_survival`): leaving Nightmare
+unmodded and boosting Survival when switching saves in the same session.
 
 Not tested: other resolutions and aspect ratios (ultrawide among them), and the DLCs. The upgrade screen's
-new sprint times were seen in game in English only; the other six languages' text was checked against the newer
-version's files. No known issues.
+new sprint times and accuracy angles were seen in game in English only; the other six languages' text was checked
+against the game's language files. No known issues.
 
 ## Build
 

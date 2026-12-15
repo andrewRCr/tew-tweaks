@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3 (2026-12-15)
+
+- Added: `[gunplay] extra_base_accuracy` tightens Handgun (standard and 3-round burst) and Magnum shot spread and aim
+  sway by 1.0° at every upgrade level (4.0° → 3.5° → 3.0° → 2.5° → 1.5° instead of 5.0° → 4.5° → 4.0° → 3.5° → 2.5°),
+  keeping every upgrade step intact, with matching angles on the upgrade chair across all seven languages. Like
+  `extra_base`, it defaults to `casual_survival` (main story, Casual and Survival) and accepts `all` or `off`.
+- Changed: game hooks are now found by byte patterns and whole-function masked hashes instead of fixed addresses,
+  leaving any missing or changed subsystem untouched with one line in `TEW_Tweaks.log`.
+- Docs: added a short `About dinput8.dll` loader note to the README covering both the bundled Ultimate ASI Loader
+  (and `winmm.dll` fallback) and the loader-free `dinput8.dll` install.
+
 ## 1.2 (2026-12-04)
 
 - Added: The safe haven through the mirrors now follows your chapter camera and aim settings. The default
