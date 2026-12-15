@@ -60,7 +60,7 @@ static void log_shows_the_settings_and_refuses_another_exe() {
     printf("log:\n%s", log);
     bool ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 safe_haven_camera=closer hud toward_edge=62.0 position=top_left "
                           "fullscreen_scope=1 hide_crosshair_when_gun_lowered=1 stamina extra_base=casual_survival fixes grab_drain_30fps=1 gunplay "
-                          "trigger_buffer_ms=150 log=1") &&
+                          "trigger_buffer_ms=150 extra_base_accuracy=casual_survival log=1") &&
               strstr(log, "not the supported game version");
     check(ok, "log shows the ini's values and refuses a foreign executable");
 }

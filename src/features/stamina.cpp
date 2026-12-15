@@ -31,6 +31,7 @@
 
 #include "core/game.h"
 #include "core/game_state.h"
+#include "core/skill_menu.h"
 #include "arc-modkit/hook.h"
 #include "arc-modkit/log.h"
 #include "arc-modkit/mem.h"
@@ -42,12 +43,9 @@ static const float STAMINA_NEWER[5] = {2, 3, 5, 7, 9};  // as the newer version 
 static const char STAMINA_KEY[] = "#str_skillmenu_text_ability_stamina_lv";
 
 typedef float (*stamina_add_fn)(void *player);
-typedef const char *(*skill_key_fn)(void *menu, int suffix, int item, int level, int sub);
 
 static int g_setting = 1;  // Settings::stamina
-static uint8_t *g_base;
 static stamina_add_fn o_stamina_add;
-static skill_key_fn o_skill_key;
 static volatile bool g_newer;  // the loaded table is the newer version's, as last seen by the sprint setup
 static char g_text[5][24];
 
@@ -110,40 +108,36 @@ static const char *stamina_text(int level, const char *lang, char *out, size_t s
     return out;
 }
 
-static const char *h_skill_key(void *menu, int suffix, int item, int level, int sub) {
-    const char *key = o_skill_key(menu, suffix, item, level, sub);
+static const char *rewrite_key(const char *key, const char *lang) {
     size_t n = sizeof STAMINA_KEY - 1;
-    if (!g_newer || !key || strncmp(key, STAMINA_KEY, n)) return key;
+    if (!g_newer || !key || strncmp(key, STAMINA_KEY, n)) return nullptr;
     int lv = key[n] - '0';
-    if (lv < 1 || lv > 5 || (strcmp(key + n + 1, "_value") && strcmp(key + n + 1, "_percent"))) return key;
-    char lang[16] = "";
-    const char *text = nullptr;
-    if (modkit::read(g_base + RVA_SYS_LANG + 8, &text) && text) modkit::read(text, lang, sizeof lang - 1);
+    if (lv < 1 || lv > 5 || (strcmp(key + n + 1, "_value") && strcmp(key + n + 1, "_percent"))) return nullptr;
     const char *t = stamina_text(lv, lang, g_text[lv - 1], sizeof g_text[0]);
     static bool logged;
     if (!logged) {
         logged = true;
         modkit::log::line(1, "upgrade screen: stamina times %s (%s)", t ? "as the newer version's" : "left", lang);
     }
-    return t ? t : key;
+    return t;
 }
 
 bool install(uint8_t *base, const Settings &s) {
     g_setting = s.stamina;
-    g_base = base;
     o_stamina_add = (stamina_add_fn)(void *)(base + RVA_STAMINA_ADD);
     bool ok = modkit::redirect_call(base + RVA_STAMINA_ADD_CALL, (const void *)h_stamina_add);
     modkit::log::line(1, ok ? (g_setting == 2 ? "stamina on (every difficulty)" : "stamina on (Casual and Survival)")
                             : "couldn't redirect the stamina call; stamina as the game has it");
     if (!ok) return false;
-    if (!skill_code_matches(base)) {
+    skill_menu::Status st = skill_menu::attach(base, rewrite_key);
+    if (st == skill_menu::MISMATCH) {
         modkit::log::line(1, "upgrade screen code differs from the supported version; its sprint times as the game "
                              "has them");
         return true;
     }
-    bool wrapped = modkit::detour(base + RVA_SKILL_KEY, 5, (const void *)h_skill_key, (void **)&o_skill_key);
-    modkit::log::line(1, wrapped ? "upgrade screen's sprint times follow the stamina table"
-                                 : "couldn't wrap the upgrade screen's text; its sprint times as the game has them");
+    modkit::log::line(1, st == skill_menu::ATTACHED
+                             ? "upgrade screen's sprint times follow the stamina table"
+                             : "couldn't wrap the upgrade screen's text; its sprint times as the game has them");
     return true;
 }
 

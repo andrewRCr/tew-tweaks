@@ -165,6 +165,27 @@ inline constexpr uint8_t SIG_SKILL_KEY[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 
 /// the key's format, as the game holds it
 inline constexpr char SKILL_FMT[] = "#str_skillmenu_text_%s_lv%d_%s";
 
+// ---- weapon accuracy (accuracy.cpp) ------------------------------------------------------------------------------
+
+/// idWeapon's accuracy cone scale getter: (idWeapon *) -> float, read for both shot spread and aim sway
+inline constexpr uint32_t RVA_CONE_SCALE = 0x9633f0u;
+inline constexpr int CONE_SCALE_MOVED = 7;          ///< the detour moves its first instruction, mov rax, [rcx+0x98]
+inline constexpr int WEAPON_UPGRADE_DECL = 0x98;    ///< idWeapon: the shared upgrade decl (weapon/upgrade/*)
+inline constexpr int WEAPON_ACCURACY_LEVEL = 0x80;  ///< idWeapon: accuracy upgrade level (1 to 5)
+inline constexpr int DECL_UPGRADE_SETTINGS = 0x2a8; ///< idDeclWeapon: upgradeSettings sub-struct
+inline constexpr int UPGRADE_ACCURACY_LIST = 0x78;  ///< upgradeSettings: accuracyOfFireLv's list (8-byte entries)
+inline constexpr int UPGRADE_ACCURACY_NUM = 0x80;   ///< upgradeSettings: accuracyOfFireLv's count
+inline constexpr int DECL_WEAPON_TYPE = 0x490;      ///< idDeclWeapon: weaponType enum
+inline constexpr int WEAPON_TYPE_HANDGUN = 0;       ///< WEAPON_TYPE_HANDGUN (standard and burst handgun)
+inline constexpr int WEAPON_TYPE_MAGNUM = 3;        ///< WEAPON_TYPE_MAGNUM
+/// RVA_CONE_SCALE up to its ret, checking every weapon and decl offset it reads
+inline constexpr uint8_t SIG_CONE_SCALE[] = {
+    0x48, 0x8b, 0x81, 0x98, 0x00, 0x00, 0x00, 0x48, 0x85, 0xc0, 0x74, 0x09, 0x48, 0x8d, 0x90,
+    0xa8, 0x02, 0x00, 0x00, 0xeb, 0x0b, 0x48, 0x8b, 0x51, 0x08, 0x48, 0x81, 0xc2, 0xa8, 0x02,
+    0x00, 0x00, 0x83, 0xba, 0x80, 0x00, 0x00, 0x00, 0x00, 0x7e, 0x21, 0x48, 0x85, 0xc0, 0x75,
+    0x04, 0x48, 0x8b, 0x41, 0x08, 0x48, 0x63, 0x89, 0x80, 0x00, 0x00, 0x00, 0x48, 0x05, 0xa8,
+    0x02, 0x00, 0x00, 0x48, 0x8b, 0x40, 0x78, 0xf3, 0x0f, 0x10, 0x44, 0xc8, 0xf8, 0xc3};
+
 // ---- damage to the player (drain.cpp) ----------------------------------------------------------------------------
 
 /// the player's Damage: (this, ?, ?, idDeclDamage*, three more on the stack); returns the amount dealt in xmm0
@@ -240,12 +261,23 @@ bool hud_code_matches(const uint8_t *base);
 bool crosshair_code_matches(const uint8_t *base);
 /// the forced letterbox's function and its one call
 bool lb_code_matches(const uint8_t *base);
+/// the difficulty and game-type functions, and idGameLocal's vtable slots pointing at them
+/// @param loaded_at where the image was loaded when the slots were written, since they hold absolute addresses (in
+///   the game, base)
+bool game_state_code_matches_at(const uint8_t *base, uint64_t loaded_at);
+/// game_state_code_matches_at for the image as loaded at base: the running game
+inline bool game_state_code_matches(const uint8_t *base) { return game_state_code_matches_at(base, (uint64_t)base); }
 /// the stamina function and its call, the two game functions, and idGameLocal's vtable slots pointing at them
 /// @param loaded_at where the image was loaded when the slots were written, since they hold absolute addresses (in
 ///   the game, base)
 bool stamina_code_matches_at(const uint8_t *base, uint64_t loaded_at);
 /// stamina_code_matches_at for the image as loaded at base: the running game
 inline bool stamina_code_matches(const uint8_t *base) { return stamina_code_matches_at(base, (uint64_t)base); }
+/// the weapon accuracy cone-scale getter and the difficulty and game-type functions
+/// @param loaded_at where the image was loaded when the slots were written (in the game, base)
+bool accuracy_code_matches_at(const uint8_t *base, uint64_t loaded_at);
+/// accuracy_code_matches_at for the image as loaded at base: the running game
+inline bool accuracy_code_matches(const uint8_t *base) { return accuracy_code_matches_at(base, (uint64_t)base); }
 /// the upgrade screen's key function, and its key format where it expects it
 bool skill_code_matches(const uint8_t *base);
 /// the player's Damage, both vtable slots pointing at it, and the game time's slot, jump and timer, so the time is the

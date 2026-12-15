@@ -7,11 +7,12 @@
 // imports it: DirectInput8Create then forwards to the system's own dinput8.dll. no game files are replaced.
 //
 // what it changes, a file each: the camera's field of view (camera.cpp); the player HUD with the letterbox off, raised
-// or moved to the bottom right (hud.cpp); the rifle scope without the game's bars (scope.cpp); the stamina of the
-// game's newer PC version, with its sprint times on the upgrade screen (stamina.cpp); grabs' health drains, paced to
-// the 30 fps rate the game was made for (drain.cpp); the trigger buffer, which fires a press let go of a moment before
-// the gun is ready (buffer.cpp). game.h holds every address and signature for this build of the game; settings.cpp
-// reads TEW_Tweaks.ini.
+// or moved to the bottom right (hud.cpp); the rifle scope without the game's bars (scope.cpp); the gun crosshair while
+// lowered (crosshair.cpp); the stamina of the game's newer PC version, with its sprint times on the upgrade screen
+// (stamina.cpp); tighter Handgun and Magnum base accuracy, with its angles on the upgrade screen (accuracy.cpp); grabs'
+// health drains, paced to the 30 fps rate the game was made for (drain.cpp); the trigger buffer, which fires a press
+// let go of a moment before the gun is ready (buffer.cpp). game.h holds every address and signature for this build of
+// the game; settings.cpp reads TEW_Tweaks.ini.
 //
 // the executable's code is encrypted on disk and decrypted by Steam's DRM wrapper as the game starts: as dinput8.dll
 // this DLL loads before that, and the loader loads plugins once the game's own code starts (its default, which its
@@ -22,6 +23,7 @@
 #include <windows.h>
 #include <wchar.h>
 
+#include "features/accuracy.h"
 #include "features/buffer.h"
 #include "features/camera.h"
 #include "features/crosshair.h"
@@ -37,7 +39,7 @@
 #include "core/settings.h"
 #include "features/stamina.h"
 
-#define VERSION "1.2"
+#define VERSION "1.3"
 
 namespace tew {
 
@@ -60,10 +62,10 @@ static DWORD WINAPI worker(LPVOID) {
     modkit::log::line(1,
                       "TEW_Tweaks %s: game timestamp %08x, fov=%.1f aim_fov=%.1f aim_distance=%.1f safe_haven_camera=%s hud "
                       "toward_edge=%.1f position=%s fullscreen_scope=%d hide_crosshair_when_gun_lowered=%d stamina extra_base=%s fixes "
-                      "grab_drain_30fps=%d gunplay trigger_buffer_ms=%d log=%d",
+                      "grab_drain_30fps=%d gunplay trigger_buffer_ms=%d extra_base_accuracy=%s log=%d",
                       VERSION, ts, s.fov, s.aim_fov, s.aim_distance, SAFE_HAVEN_CAMERAS[s.safe_haven_camera], s.hud_toward_edge,
                       HUD_POSITIONS[s.hud_position], s.fullscreen_scope, s.hide_crosshair_when_gun_lowered, STAMINA_NAMES[s.stamina], s.grab_drain_30fps,
-                      s.trigger_buffer_ms, s.log);
+                      s.trigger_buffer_ms, ACCURACY_NAMES[s.extra_base_accuracy], s.log);
     if (ts != EXPECT_TIMESTAMP) {
         modkit::log::line(1, "not the supported game version (Steam, timestamp 5566c3d1); nothing changed");
         return 0;
@@ -88,12 +90,13 @@ static DWORD WINAPI worker(LPVOID) {
         modkit::log::line(1, "camera code differs from the supported version; field of view unchanged");
     else
         camera_on = camera::install(base, s);
-    bool game_fns = stamina_code_matches(base);  // before the stamina call is redirected
+    bool game_fns = game_state_code_matches(base);
+    bool stamina_ok = stamina_code_matches(base);  // before the stamina call is redirected
     game_state::init(base, game_fns);
     if (s.hud_position == 1 && !game_fns)
         modkit::log::line(1, "game code differs from the supported version; HUD stays top left");
     if (s.stamina) {
-        if (!game_fns)
+        if (!stamina_ok)
             modkit::log::line(1, "stamina code differs from the supported version; stamina as the game has it");
         else
             stamina::install(base, s);
@@ -130,6 +133,12 @@ static DWORD WINAPI worker(LPVOID) {
             modkit::log::line(1, "no camera mode to tell a gun aim by; no trigger buffer");
         else
             buffer::install(base, s);
+    }
+    if (s.extra_base_accuracy) {
+        if (!accuracy_code_matches(base))
+            modkit::log::line(1, "accuracy code differs from the supported version; accuracy as the game has it");
+        else
+            accuracy::install(base, s);
     }
     return 0;
 }

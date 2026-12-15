@@ -14,6 +14,8 @@ inline constexpr const char *HUD_POSITIONS[2] = {"top_left", "bottom_right"};
 inline constexpr const char *SAFE_HAVEN_CAMERAS[3] = {"off", "closer", "match"};
 /// [stamina] extra_base's names, by value
 inline constexpr const char *STAMINA_NAMES[3] = {"off", "casual_survival", "all"};
+/// [gunplay] extra_base_accuracy's names, by value
+inline constexpr const char *ACCURACY_NAMES[3] = {"off", "casual_survival", "all"};
 
 /// [fov] fov's range in horizontal degrees: the game's own views run from 48 (the gun aim) to 80 (ladders), and much
 /// past 120 the picture stretches at the screen's edges
@@ -36,6 +38,7 @@ struct Settings {
     int stamina = 1;                ///< [stamina] extra_base: 0 off, 1 Casual and Survival, 2 every difficulty
     bool grab_drain_30fps = true;   ///< [fixes] grab_drain_30fps: a grab's drain at its 30 fps speed at any frame rate
     int trigger_buffer_ms = 150;    ///< [gunplay] trigger_buffer_ms: fire held this long after an early release; 0 off
+    int extra_base_accuracy = 1;    ///< [gunplay] extra_base_accuracy: 0 off, 1 Casual and Survival, 2 every difficulty
     int log = 1;                    ///< [main] log: 0 none, 1 start-up and first uses, 2 everything (0 to 2)
 };
 

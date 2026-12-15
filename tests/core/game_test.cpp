@@ -43,6 +43,7 @@ static void real_game_code_matches() {
     check(all && skill_code_matches(img), "the real upgrade screen code matches");
     check(all && stamina_code_matches_at(img, 0x140000000ull),
           "the real stamina code matches (vtable slots as written at the image's base, 0x140000000)");
+    check(all && accuracy_code_matches_at(img, 0x140000000ull), "the real accuracy code matches");
     check(all && drain_code_matches_at(img, 0x140000000ull), "the real damage code and game time match");
     check(all && buffer_code_matches_at(img, 0x140000000ull), "the real fire and command code matches");
     if (img) VirtualFree(img, 0, MEM_RELEASE);

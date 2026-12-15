@@ -157,12 +157,35 @@ static void settings_read_trigger_buffer_ms() {
     DeleteFileW(path);
 }
 
+static void settings_read_extra_base_accuracy() {
+    wchar_t tmp[MAX_PATH], path[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    _snwprintf(path, MAX_PATH, L"%lstew_tweaks_settings_test.ini", tmp);
+    struct {
+        const wchar_t *value;
+        int want;
+    } values[] = {{L"off", 0}, {L"0", 0}, {L"OFF", 0}, {L"casual_survival", 1}, {L"1", 1}, {L"all", 2},
+                  {L"2", 2},   {L"All", 2}, {L"", 1}, {L"3", 1}, {L"everything", 1}, {nullptr, 1}};
+    for (const auto &v : values) {
+        DeleteFileW(path);
+        if (v.value) WritePrivateProfileStringW(L"gunplay", L"extra_base_accuracy", v.value, path);
+        else WritePrivateProfileStringW(L"main", L"log", L"1", path);
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, path);
+        char what[96];
+        snprintf(what, sizeof what, "gunplay: extra_base_accuracy=%ls reads as %s", v.value ? v.value : L"(none)",
+                 ACCURACY_NAMES[v.want]);
+        check(read_settings(path).extra_base_accuracy == v.want, what);
+    }
+    DeleteFileW(path);
+}
+
 static const modkit::test::Case CASES[] = {
     CASE(settings_read_extra_base),
     CASE(settings_read_toward_edge),
     CASE(settings_read_camera_ranges),
     CASE(settings_read_grab_drain_30fps),
     CASE(settings_read_trigger_buffer_ms),
+    CASE(settings_read_extra_base_accuracy),
     CASE(settings_crosshair_follows_the_gun_unless_disabled),
 };
 

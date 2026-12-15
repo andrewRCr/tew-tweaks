@@ -18,7 +18,7 @@ static float fov_in(float v, float lo) {
 Settings read_settings(const wchar_t *path) {
     using namespace modkit::ini;
     static const wchar_t *const positions[] = {L"top_left", L"bottom_right"};
-    static const wchar_t *const stamina[] = {L"off", L"casual_survival", L"all"};
+    static const wchar_t *const boost_modes[] = {L"off", L"casual_survival", L"all"};
     Settings s;
     s.fov = fov_in(get_float(path, L"fov", L"fov", s.fov), FOV_MIN);
     s.aim_fov = fov_in(get_float(path, L"fov", L"aim_fov", s.aim_fov), AIM_FOV_MIN);
@@ -34,11 +34,12 @@ Settings read_settings(const wchar_t *path) {
     s.hide_crosshair_when_gun_lowered = get_int(path, L"hud", L"hide_crosshair_when_gun_lowered", s.hide_crosshair_when_gun_lowered) != 0;
     s.fullscreen_scope = get_int(path, L"hud", L"fullscreen_scope", s.fullscreen_scope) != 0;
     // off, casual_survival or all, or 0, 1 or 2; anything else is the default, casual_survival
-    s.stamina = get_choice(path, L"stamina", L"extra_base", stamina, 3, 1);
+    s.stamina = get_choice(path, L"stamina", L"extra_base", boost_modes, 3, 1);
     s.grab_drain_30fps = get_int(path, L"fixes", L"grab_drain_30fps", s.grab_drain_30fps) != 0;
     s.trigger_buffer_ms = get_int(path, L"gunplay", L"trigger_buffer_ms", s.trigger_buffer_ms);
     if (s.trigger_buffer_ms < 0) s.trigger_buffer_ms = 0;
     if (s.trigger_buffer_ms > 500) s.trigger_buffer_ms = 500;
+    s.extra_base_accuracy = get_choice(path, L"gunplay", L"extra_base_accuracy", boost_modes, 3, 1);
     s.log = get_int(path, L"main", L"log", s.log);
     if (s.log < 0) s.log = 0;
     if (s.log > 2) s.log = 2;

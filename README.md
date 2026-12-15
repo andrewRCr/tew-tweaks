@@ -24,6 +24,10 @@ Tweaks for The Evil Within on Steam, each one a setting in `TEW_Tweaks.ini`:
 - **Gunplay responsiveness:** in the unmodded game, a "fire" input pressed and released while aiming, before the gun
   is ready (still being raised, or recovering from the last shot), is dropped rather than queued; this option buffers
   that input and the gun fires as soon as it's ready (mod default: 150 ms buffer; not for hip fire or the crossbow).
+- **Extra base accuracy:** shifts the Handgun (standard and 3-round burst) and Magnum accuracy upgrade curve down by
+  1.0° at every level (4.0° → 3.5° → 3.0° → 2.5° → 1.5° instead of 5.0° → 4.5° → 4.0° → 3.5° → 2.5°), tightening both
+  shot spread and aim sway while keeping every upgrade step intact, with the upgrade screen to match (by default, as
+  with base stamina, this applies to Casual and Survival difficulties; adjustable).
 
 ## Works with EvilWithinFix
 
@@ -75,6 +79,7 @@ launch options too, unless another ASI mod still uses the loader.
 | `extra_base`   | casual_survival | off | `[stamina]`: in the main story, stamina as the game's newer (non-Steam) PC version has it; `casual_survival` on Casual and Survival, as that version does, `all` on every difficulty, `off` as this version has it, unmodded |
 | `grab_drain_30fps` | 1   | 0        | `[fixes]`: fixes enemy grabs draining your health faster than intended above 30 fps; 1 the intended speed at any frame rate, 0 off |
 | `trigger_buffer_ms` | 150 | 0       | `[gunplay]`: while aiming a gun, fire stays held up to this many milliseconds after you let go, until the gun fires; 0 off, up to 500. Main story only, and not for the crossbow or hip fire |
+| `extra_base_accuracy` | casual_survival | off | `[gunplay]`: in the main story, shifts Handgun (standard and burst) and Magnum spread and aim sway down by 1.0° at every upgrade level (4.0° to 1.5° instead of 5.0° to 2.5°), with matching upgrade-screen text; `casual_survival` on Casual and Survival, `all` on every difficulty, `off` unmodded |
 | `log`          | 1       |          | `TEW_Tweaks.log`: 0 none, 1 start-up, each camera mode and raised HUD element the first time it's used, and what the stamina setup finds when it changes, 2 also every other piece of UI, the scope's timing and each press the trigger buffer holds or passes over |
 
 A mode that would end up wider than the standard view stops there, or at the game's own angle for it where that is

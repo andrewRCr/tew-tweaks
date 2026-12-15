@@ -33,17 +33,23 @@ bool lb_code_matches(const uint8_t *base) {
            modkit::call_matches(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, RVA_LB_FORCE);
 }
 
-bool stamina_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+bool game_state_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
     uint64_t slot;
-    if (!modkit::bytes_at(base, RVA_STAMINA_ADD, SIG_STAMINA_ADD) ||
-        !modkit::bytes_at(base, RVA_DIFFICULTY, SIG_DIFFICULTY) ||
+    if (!modkit::bytes_at(base, RVA_DIFFICULTY, SIG_DIFFICULTY) ||
         !modkit::bytes_at(base, RVA_GAME_TYPE, SIG_GAME_TYPE))
         return false;
     if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot) || slot != loaded_at + RVA_DIFFICULTY)
         return false;
-    if (!modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot) || slot != loaded_at + RVA_GAME_TYPE)
-        return false;
-    return modkit::call_matches(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
+    return modkit::read(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot) && slot == loaded_at + RVA_GAME_TYPE;
+}
+
+bool stamina_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    return game_state_code_matches_at(base, loaded_at) && modkit::bytes_at(base, RVA_STAMINA_ADD, SIG_STAMINA_ADD) &&
+           modkit::call_matches(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
+}
+
+bool accuracy_code_matches_at(const uint8_t *base, uint64_t loaded_at) {
+    return game_state_code_matches_at(base, loaded_at) && modkit::bytes_at(base, RVA_CONE_SCALE, SIG_CONE_SCALE);
 }
 
 bool skill_code_matches(const uint8_t *base) {

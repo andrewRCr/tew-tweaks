@@ -150,22 +150,7 @@ static void upgrade_screen_code_match() {
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
-static const char *g_key;
-
 static void upgrade_screen_key_answers() {
-    // a stand-in key function, starting with the game's own first instruction: it returns the key set below
-    uint8_t *base = new_image(UPGRADE_IMAGE);
-    stamina::g_base = base;
-    uint8_t *fn = modkit::alloc_near((const void *)stamina::stamina_text);
-    uint8_t code[] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0x48, 0x8b, 0x00, 0xc3};
-    uint64_t pk = (uint64_t)&g_key;
-    memcpy(code + 7, &pk, 8);  // mov rax, &g_key; mov rax, [rax]; ret
-    memcpy(fn, code, sizeof code);
-    check(modkit::detour(fn, 5, (const void *)stamina::h_skill_key, (void **)&stamina::o_skill_key) && fn[0] == 0xe9,
-          "upgrade screen: the key function is wrapped");
-    static char lang[16] = "english";
-    char *lp = lang;
-    memcpy(base + RVA_SYS_LANG + 8, &lp, 8);
     struct {
         const char *what, *key;
         int newer;
@@ -182,20 +167,15 @@ static void upgrade_screen_key_answers() {
          "japanese", nullptr},
         {"the game's table: the game's", "#str_skillmenu_text_ability_stamina_lv1_value", 0, "english", nullptr},
     };
-    typedef const char *(*key_fn)(void *, int, int, int, int);
     for (const auto &k : keys) {
-        g_key = k.key;
         stamina::g_newer = k.newer;
-        snprintf(lang, sizeof lang, "%s", k.lang);
-        const char *got = ((key_fn)(void *)fn)(nullptr, 0, 1, 0, 0);
-        const char *want = k.want ? k.want : k.key;
+        const char *got = stamina::rewrite_key(k.key, k.lang);
+        bool ok = k.want ? (got && !strcmp(got, k.want)) : (got == nullptr);
         char what[160];
-        snprintf(what, sizeof what, "upgrade screen: %s: %s", k.what, got ? got : "(null)");
-        check(got && !strcmp(got, want), what);
+        snprintf(what, sizeof what, "upgrade screen: %s: %s", k.what, got ? got : "(unchanged)");
+        check(ok, what);
     }
     stamina::g_newer = false;
-    VirtualFree(fn, 0, MEM_RELEASE);
-    VirtualFree(base, 0, MEM_RELEASE);
 }
 
 // ---- installing -----------------------------------------------------------------------------------------------------
@@ -236,19 +216,16 @@ static void install_stamina() {
     check(ok && call_reaches(base + RVA_STAMINA_ADD_CALL, (const void *)stamina::h_stamina_add) &&
               stamina::o_stamina_add == (void *)(base + RVA_STAMINA_ADD) && stamina::g_setting == 2,
           "install: the stamina call reaches h_stamina_add, which passes on to the game's");
-    // the key function's start: a jump to a stub that jumps to h_skill_key; o_skill_key runs the moved instruction,
-    // then jumps back past it
-    uint8_t *fn = base + RVA_SKILL_KEY, *stub;
+    // the key function's start: detoured through core/skill_menu.cpp, moving the first 5 bytes and jumping back
+    uint8_t *fn = base + RVA_SKILL_KEY;
     int32_t rel;
     memcpy(&rel, fn + 1, 4);
-    stub = fn + 5 + rel;
-    uint64_t to, back;
-    memcpy(&to, stub + 6, 8);
+    uint8_t *stub = fn + 5 + rel;
+    uint64_t back;
     memcpy(&back, stub + 16 + 5 + 6, 8);
-    check(fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 && to == (uint64_t)stamina::h_skill_key &&
-              (uint8_t *)(void *)stamina::o_skill_key == stub + 16 && !memcmp(stub + 16, SIG_SKILL_KEY, 5) &&
+    check(fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 && !memcmp(stub + 16, SIG_SKILL_KEY, 5) &&
               back == (uint64_t)(fn + 5),
-          "install: the upgrade screen's key function reaches h_skill_key, and the original runs on");
+          "install: the upgrade screen's key function is detoured and the original runs on");
     check(strstr(g_log_text, " stamina on (every difficulty)\n") &&
               strstr(g_log_text, " upgrade screen's sprint times follow the stamina table\n"),
           "install: logs \"stamina on (every difficulty)\" and the upgrade screen's line");
