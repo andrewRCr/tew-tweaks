@@ -55,12 +55,18 @@ run together, and each TEW_Tweaks release is tested alongside it.
   when asked; a line it lacks takes its default.
 - On Linux or Steam Deck (Proton), also set the game's launch options to `WINEDLLOVERRIDES="dinput8=n,b" %command%`.
 
-Without a loader: rename `TEW_Tweaks.asi` to `dinput8.dll` and leave out the bundled `dinput8.dll`. Use this only with
-no other ASI mods: they won't load that way, and one whose zip includes the loader as `dinput8.dll` would replace it.
+**About `dinput8.dll`.** `.asi` mods need an ASI loader to start them, and the zip includes one as `dinput8.dll`
+(Ultimate ASI Loader v10.1.2). One loader starts every `.asi` mod: if your game folder already has an ASI loader from
+another mod (`dinput8.dll` or `winmm.dll`), keep yours and leave ours out. If your `dinput8.dll` came with a non-ASI
+mod, rename the bundled loader to `winmm.dll`. You can also skip the loader altogether and rename `TEW_Tweaks.asi`
+itself to `dinput8.dll` (leaving the bundled `dinput8.dll` out), though other `.asi` mods won't load that way and a
+mod bundling a loader as `dinput8.dll` would replace it. On Linux or Steam Deck, set the game's launch options to
+`WINEDLLOVERRIDES="dinput8=n,b" %command%`, using whichever DLL name you installed. The mod is running if
+`TEW_Tweaks.log` appears beside it after the game starts.
 
 To remove it, delete `TEW_Tweaks.asi`, `TEW_Tweaks.ini`, `TEW_Tweaks.log`, `TEW_Tweaks_README.txt`,
-`TEW_Tweaks_LICENSE.txt`, `TEW_Tweaks_THIRD-PARTY.md` and `EXTRACT_TO_GAME_FOLDER.txt`. Delete `dinput8.dll` and the
-launch options too, unless another ASI mod still uses the loader.
+`TEW_Tweaks_LICENSE.txt`, `TEW_Tweaks_THIRD-PARTY.md` and `EXTRACT_TO_GAME_FOLDER.txt`. Delete `dinput8.dll` (or
+`winmm.dll`, if renamed) and the launch options too, unless another ASI mod still uses the loader.
 
 ## Settings
 
