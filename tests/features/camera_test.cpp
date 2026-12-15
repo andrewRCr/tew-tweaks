@@ -215,57 +215,29 @@ static void camera_knows_the_gun_aim() {
     }
 }
 
-static void camera_code_match_and_redirect() {
-    size_t size = RVA_BLEND_CALL + 0x1000;
-    uint8_t *base = new_image(size);
-    check(!code_matches(base), "an empty image doesn't match");
-    memcpy(base + RVA_BLEND, SIG_BLEND, sizeof SIG_BLEND);
-    memcpy(base + RVA_SET, SIG_SET, sizeof SIG_SET);
-    put_sig_call(base, RVA_BLEND_CALL, SIG_BLEND_CALL, sizeof SIG_BLEND_CALL, RVA_BLEND);
-    put_sig_call(base, RVA_SET_CALL, SIG_SET_CALL, sizeof SIG_SET_CALL, RVA_SET + 0x10);
-    check(!code_matches(base), "a call aimed elsewhere doesn't match");
-    put_sig_call(base, RVA_SET_CALL, SIG_SET_CALL, sizeof SIG_SET_CALL, RVA_SET);
-    check(code_matches(base), "the expected code matches");
-    check(modkit::executable(base + RVA_BLEND_CALL), "executable() sees an executable page");
-    check(modkit::redirect_call(base + RVA_BLEND_CALL, (const void *)camera::h_blend), "redirect the blend call");
-    int32_t rel;
-    memcpy(&rel, base + RVA_BLEND_CALL + 1, 4);
-    uint8_t *stub = base + RVA_BLEND_CALL + 5 + rel;
-    uint64_t target;
-    memcpy(&target, stub + 6, 8);
-    check(base[RVA_BLEND_CALL] == 0xe8 && stub[0] == 0xff && stub[1] == 0x25 && target == (uint64_t)camera::h_blend,
-          "the call reaches h_blend through its stub");
-    check(!code_matches(base), "a redirected image no longer matches (no second install)");
-    VirtualFree(base, 0, MEM_RELEASE);
-}
-
-// ---- installing -----------------------------------------------------------------------------------------------------
-
-// each part's install() on a made-up image holding the expected code, as the start-up thread calls it once the code
-// checks pass: every patched call or function start is followed to the handler it should reach, and the log line is
-// the one the C build wrote in game with the same settings
-
-static uint8_t *camera_image() {
-    uint8_t *base = new_image(RVA_BLEND_CALL + 0x1000);
-    memcpy(base + RVA_BLEND, SIG_BLEND, sizeof SIG_BLEND);
-    memcpy(base + RVA_SET, SIG_SET, sizeof SIG_SET);
-    put_sig_call(base, RVA_BLEND_CALL, SIG_BLEND_CALL, sizeof SIG_BLEND_CALL, RVA_BLEND);
-    put_sig_call(base, RVA_SET_CALL, SIG_SET_CALL, sizeof SIG_SET_CALL, RVA_SET);
-    return base;
-}
-
 static void install_camera() {
-    uint8_t *base = camera_image();
-    check(code_matches(base), "install: the made-up camera image matches");
+    CameraCode bad = {};
+    check(!camera::install(bad, Settings()), "install: refuses unresolved CameraCode");
+    uint8_t *base = new_image(0x2000);
+    put_call(base, 0x200, 0x100);
+    put_call(base, 0x220, 0x140);
+    CameraCode code = {};
+    code.ok = true;
+    code.blend = base + 0x100;
+    code.set = base + 0x140;
+    code.blend_call = base + 0x200;
+    code.set_call = base + 0x220;
+    check(modkit::executable(code.blend_call), "executable() sees an executable page");
     capture_log();
-    bool ok = camera::install(base, Settings());
+    bool ok = camera::install(code, Settings());
     modkit::log::close();
-    check(ok && call_reaches(base + RVA_BLEND_CALL, (const void *)camera::h_blend) &&
-              call_reaches(base + RVA_SET_CALL, (const void *)camera::h_set),
+    check(ok && call_reaches(code.blend_call, (const void *)camera::h_blend) &&
+              call_reaches(code.set_call, (const void *)camera::h_set),
           "install: the blend call reaches h_blend, the set call h_set");
-    check(camera::o_blend == (void *)(base + RVA_BLEND) && camera::o_set == (void *)(base + RVA_SET),
+    check(camera::o_blend == (void *)code.blend && camera::o_set == (void *)code.set,
           "install: the hooks pass on to the game's blend and set");
     check(strstr(g_log_text, " camera field of view on\n") != nullptr, "install: logs \"camera field of view on\"");
+    VirtualFree(base, 0, MEM_RELEASE);
 }
 
 static const modkit::test::Case CASES[] = {
@@ -276,7 +248,6 @@ static const modkit::test::Case CASES[] = {
     CASE(camera_hooks_pass_a_changed_copy),
     CASE(camera_hub_distance_tracks_the_active_profile),
     CASE(camera_hub_uses_the_chapter_frame_before_ini_settings),
-    CASE(camera_code_match_and_redirect),
     CASE(camera_knows_the_gun_aim),
     CASE(install_camera),
 };

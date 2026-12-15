@@ -15,32 +15,25 @@
 using namespace tew;
 using modkit::test::check;
 
-// ---- code checks ----------------------------------------------------------------------------------------------------
-
-static void accuracy_code_match_and_detour() {
-    uint8_t *base = new_image(STATE_IMAGE);
-    check(!accuracy_code_matches(base), "accuracy: an empty image doesn't match");
-    memcpy(base + RVA_CONE_SCALE, SIG_CONE_SCALE, sizeof SIG_CONE_SCALE);
-    memcpy(base + RVA_DIFFICULTY, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY);
-    memcpy(base + RVA_GAME_TYPE, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE);
-    uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    check(accuracy_code_matches(base), "accuracy: the expected code matches");
-    slot = (uint64_t)(base + RVA_GAME_TYPE + 1);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    check(!accuracy_code_matches(base), "accuracy: a vtable slot pointing elsewhere doesn't match");
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    void *orig = nullptr;
-    check(modkit::detour(base + RVA_CONE_SCALE, CONE_SCALE_MOVED, (const void *)accuracy::h_cone_scale, &orig) &&
-              !accuracy_code_matches(base),
-          "accuracy: detouring RVA_CONE_SCALE succeeds and it no longer matches");
-    VirtualFree(base, 0, MEM_RELEASE);
-}
-
 // ---- made-up weapon and coneScale stand-in --------------------------------------------------------------------------
+
+static constexpr int TEST_WEAPON_UPGRADE_DECL = 0x98;
+static constexpr int TEST_WEAPON_DECL = 8;
+static constexpr int TEST_WEAPON_ACCURACY_LEVEL = 0x80;
+static constexpr int TEST_DECL_UPGRADE_SETTINGS = 0x2a8;
+static constexpr int TEST_UPGRADE_ACCURACY_LIST = 0x78;
+static constexpr int TEST_UPGRADE_ACCURACY_NUM = 0x80;
+
+static void set_accuracy_offsets() {
+    accuracy::g_code = {};
+    accuracy::g_code.ok = true;
+    accuracy::g_code.weapon_upgrade_decl = TEST_WEAPON_UPGRADE_DECL;
+    accuracy::g_code.weapon_decl = TEST_WEAPON_DECL;
+    accuracy::g_code.weapon_accuracy_level = TEST_WEAPON_ACCURACY_LEVEL;
+    accuracy::g_code.decl_upgrade_settings = TEST_DECL_UPGRADE_SETTINGS;
+    accuracy::g_code.upgrade_accuracy_list = TEST_UPGRADE_ACCURACY_LIST;
+    accuracy::g_code.upgrade_accuracy_num = TEST_UPGRADE_ACCURACY_NUM;
+}
 
 struct FakeAccEntry {
     float cone_scale;
@@ -59,25 +52,25 @@ static void make_weapon(int weapon_type, int num, int level, const float *scales
     }
     uint8_t *dp = g_wdecl;
     FakeAccEntry *ep = g_entries;
-    memcpy(g_weapon + (use_upgrade_slot ? WEAPON_UPGRADE_DECL : WEAPON_DECL), &dp, 8);
-    memcpy(g_weapon + WEAPON_ACCURACY_LEVEL, &level, 4);
-    memcpy(g_wdecl + DECL_UPGRADE_SETTINGS + UPGRADE_ACCURACY_LIST, &ep, 8);
-    memcpy(g_wdecl + DECL_UPGRADE_SETTINGS + UPGRADE_ACCURACY_NUM, &num, 4);
+    memcpy(g_weapon + (use_upgrade_slot ? TEST_WEAPON_UPGRADE_DECL : TEST_WEAPON_DECL), &dp, 8);
+    memcpy(g_weapon + TEST_WEAPON_ACCURACY_LEVEL, &level, 4);
+    memcpy(g_wdecl + TEST_DECL_UPGRADE_SETTINGS + TEST_UPGRADE_ACCURACY_LIST, &ep, 8);
+    memcpy(g_wdecl + TEST_DECL_UPGRADE_SETTINGS + TEST_UPGRADE_ACCURACY_NUM, &num, 4);
     memcpy(g_wdecl + DECL_WEAPON_TYPE, &weapon_type, 4);
 }
 
 static float cone_scale_stand_in(void *weapon) {
     const uint8_t *w = (const uint8_t *)weapon;
     const uint8_t *decl = nullptr;
-    memcpy(&decl, w + WEAPON_UPGRADE_DECL, 8);
-    if (!decl) memcpy(&decl, w + WEAPON_DECL, 8);
+    memcpy(&decl, w + TEST_WEAPON_UPGRADE_DECL, 8);
+    if (!decl) memcpy(&decl, w + TEST_WEAPON_DECL, 8);
     if (!decl) return 1.0f;
     int num = 0, level = 0;
-    memcpy(&num, decl + DECL_UPGRADE_SETTINGS + UPGRADE_ACCURACY_NUM, 4);
+    memcpy(&num, decl + TEST_DECL_UPGRADE_SETTINGS + TEST_UPGRADE_ACCURACY_NUM, 4);
     if (num <= 0) return 1.0f;
     FakeAccEntry *list = nullptr;
-    memcpy(&list, decl + DECL_UPGRADE_SETTINGS + UPGRADE_ACCURACY_LIST, 8);
-    memcpy(&level, w + WEAPON_ACCURACY_LEVEL, 4);
+    memcpy(&list, decl + TEST_DECL_UPGRADE_SETTINGS + TEST_UPGRADE_ACCURACY_LIST, 8);
+    memcpy(&level, w + TEST_WEAPON_ACCURACY_LEVEL, 4);
     if (level < 1 || level > num) return 1.0f;
     return list[level - 1].cone_scale;
 }
@@ -86,6 +79,7 @@ static void accuracy_curve_follows_difficulty_story_and_weapon() {
     using accuracy::ACCURACY_BOOSTED, accuracy::ACCURACY_GAME;
     static const float shotgun_table[5] = {1.0f, 0.9f, 0.8f, 0.7f, 0.6f};
     uint8_t *base = state_image();
+    set_accuracy_offsets();
     accuracy::o_cone_scale = cone_scale_stand_in;
 
     // every level 1..5 for Handgun and Magnum on Survival
@@ -199,43 +193,62 @@ static void accuracy_upgrade_screen_keys() {
 
 // ---- installing -----------------------------------------------------------------------------------------------------
 
-static uint8_t *accuracy_image(bool with_skill, bool with_stamina) {
-    uint8_t *base = new_image(STATE_IMAGE);
-    memcpy(base + RVA_CONE_SCALE, SIG_CONE_SCALE, sizeof SIG_CONE_SCALE);
-    memcpy(base + RVA_DIFFICULTY, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY);
-    memcpy(base + RVA_GAME_TYPE, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE);
-    uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    if (with_stamina) {
-        memcpy(base + RVA_STAMINA_ADD, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD);
-        put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
-    }
+static const uint8_t CONE_PROLOGUE[CONE_SCALE_MOVED] = {0x48, 0x8b, 0x81, 0x98, 0x00, 0x00, 0x00};
+static const uint8_t SKILL_PROLOGUE[SKILL_KEY_MOVED] = {0x48, 0x89, 0x5c, 0x24, 0x08};
+
+static uint8_t *accuracy_image(AccuracyCode *ac, StaminaCode *sc, SkillMenuCode *mc, bool with_skill) {
+    uint8_t *base = new_image(0x2000);
+    memcpy(base + 0x100, CONE_PROLOGUE, sizeof CONE_PROLOGUE);
+    *ac = {};
+    ac->ok = true;
+    ac->cone_scale = base + 0x100;
+    ac->weapon_upgrade_decl = TEST_WEAPON_UPGRADE_DECL;
+    ac->weapon_decl = TEST_WEAPON_DECL;
+    ac->weapon_accuracy_level = TEST_WEAPON_ACCURACY_LEVEL;
+    ac->decl_upgrade_settings = TEST_DECL_UPGRADE_SETTINGS;
+    ac->upgrade_accuracy_list = TEST_UPGRADE_ACCURACY_LIST;
+    ac->upgrade_accuracy_num = TEST_UPGRADE_ACCURACY_NUM;
+
+    put_call(base, 0x300, 0x200);
+    *sc = {};
+    sc->ok = true;
+    sc->stamina_add = base + 0x200;
+    sc->stamina_add_call = base + 0x300;
+    sc->player_upgrades = 0x8b08;
+    sc->player_stamina_level = 0x8b28;
+    sc->decl_stamina_list = 0xa8;
+    sc->decl_stamina_num = 0xb0;
+
+    *mc = {};
     if (with_skill) {
-        memcpy(base + RVA_SKILL_KEY, SIG_SKILL_KEY, sizeof SIG_SKILL_KEY);
-        int32_t rel = (int32_t)(RVA_SKILL_FMT - (RVA_SKILL_KEY_FMT + 7));
-        uint8_t lea[7] = {0x48, 0x8d, 0x15};
-        memcpy(lea + 3, &rel, 4);
-        memcpy(base + RVA_SKILL_KEY_FMT, lea, 7);
-        memcpy(base + RVA_SKILL_FMT, SKILL_FMT, sizeof SKILL_FMT);
+        memcpy(base + 0x400, SKILL_PROLOGUE, sizeof SKILL_PROLOGUE);
+        mc->ok = true;
+        mc->skill_key = base + 0x400;
+        mc->sys_lang_str = base + 0x800;
+    } else {
+        snprintf(mc->why, sizeof mc->why, "skill_key anchor missing");
     }
     return base;
 }
 
 static void install_accuracy_and_stamina_share_upgrade_screen() {
-    uint8_t *base = accuracy_image(true, true);
-    check(accuracy_code_matches(base) && stamina_code_matches(base) && skill_code_matches(base),
-          "install: made-up image matches accuracy, stamina and upgrade screen");
+    AccuracyCode bad = {};
+    SkillMenuCode no_menu = {};
+    check(!accuracy::install(bad, no_menu, Settings()), "install: refuses unresolved AccuracyCode");
+
+    AccuracyCode ac = {};
+    StaminaCode sc = {};
+    SkillMenuCode mc = {};
+    uint8_t *base = accuracy_image(&ac, &sc, &mc, true);
     Settings s;
     s.stamina = 1;
     s.extra_base_accuracy = 2;
     capture_log();
-    bool ok_s = stamina::install(base, s);
-    bool ok_a = accuracy::install(base, s);
+    bool ok_s = stamina::install(sc, mc, s);
+    bool ok_a = accuracy::install(ac, mc, s);
     modkit::log::close();
 
-    uint8_t *fn = base + RVA_CONE_SCALE;
+    uint8_t *fn = ac.cone_scale;
     int32_t rel = 0;
     memcpy(&rel, fn + 1, 4);
     uint8_t *stub = fn + 5 + rel;
@@ -244,28 +257,27 @@ static void install_accuracy_and_stamina_share_upgrade_screen() {
     memcpy(&back, stub + 16 + CONE_SCALE_MOVED + 6, 8);
     check(ok_s && ok_a && fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 &&
               to == (uint64_t)accuracy::h_cone_scale && (uint8_t *)(void *)accuracy::o_cone_scale == stub + 16 &&
-              !memcmp(stub + 16, SIG_CONE_SCALE, CONE_SCALE_MOVED) && back == (uint64_t)(fn + CONE_SCALE_MOVED),
-          "install: RVA_CONE_SCALE detours cleanly to h_cone_scale and runs moved 7-byte instruction");
+              !memcmp(stub + 16, CONE_PROLOGUE, CONE_SCALE_MOVED) && back == (uint64_t)(fn + CONE_SCALE_MOVED),
+          "install: cone_scale detours cleanly to h_cone_scale and runs moved 7-byte instruction");
     check(strstr(g_log_text, " accuracy on (every difficulty)\n") &&
               strstr(g_log_text, " upgrade screen's sprint times follow the stamina table\n") &&
               strstr(g_log_text, " upgrade screen's accuracy angles follow the accuracy boost\n"),
           "install: stamina and accuracy share the single upgrade-screen detour cleanly");
     VirtualFree(base, 0, MEM_RELEASE);
 
-    uint8_t *plain = accuracy_image(false, false);
+    uint8_t *plain = accuracy_image(&ac, &sc, &mc, false);
     s.extra_base_accuracy = 1;
     capture_log();
-    bool ok = accuracy::install(plain, s);
+    bool ok = accuracy::install(ac, mc, s);
     modkit::log::close();
-    check(ok && plain[RVA_SKILL_KEY] == 0 && strstr(g_log_text, " accuracy on (Casual and Survival)\n") &&
-              strstr(g_log_text, " upgrade screen code differs"),
+    check(ok && plain[0x400] == 0 && strstr(g_log_text, " accuracy on (Casual and Survival)\n") &&
+              strstr(g_log_text, " upgrade screen: skill_key anchor missing"),
           "install: without upgrade-screen code, accuracy installs alone");
     VirtualFree(plain, 0, MEM_RELEASE);
     accuracy::g_setting = 1;
 }
 
 static const modkit::test::Case CASES[] = {
-    CASE(accuracy_code_match_and_detour),
     CASE(accuracy_curve_follows_difficulty_story_and_weapon),
     CASE(accuracy_text_by_language),
     CASE(accuracy_upgrade_screen_keys),

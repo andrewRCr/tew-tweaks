@@ -255,14 +255,15 @@ bool ui_calls_needed(const Settings &s) {
     return s.hud_toward_edge > 0.0f || s.hud_position == 1 || s.fullscreen_scope;
 }
 
-bool install(uint8_t *base, const Settings &s) {
+bool install(const HudCode &code, const Settings &s) {
+    if (!code.ok) return false;
     g_settings = s;
-    g_letterbox = (const volatile int *)(base + RVA_LETTERBOX);
-    o_calc = (calc_fn)(void *)(base + RVA_CALC);
-    bool ok = modkit::redirect_call(base + RVA_UI_SPRITE, (const void *)hud_stub_sprite);
-    ok = ok && modkit::redirect_call(base + RVA_UI_FX1, (const void *)hud_stub_fx1);
-    ok = ok && modkit::redirect_call(base + RVA_UI_FX2, (const void *)hud_stub_fx2);
-    ok = ok && modkit::redirect_call(base + RVA_UI_FX3, (const void *)hud_stub_fx3);
+    g_letterbox = code.letterbox;
+    o_calc = (calc_fn)(void *)code.calc;
+    bool ok = modkit::redirect_call(code.ui_sprite, (const void *)hud_stub_sprite);
+    ok = ok && modkit::redirect_call(code.ui_fx1, (const void *)hud_stub_fx1);
+    ok = ok && modkit::redirect_call(code.ui_fx2, (const void *)hud_stub_fx2);
+    ok = ok && modkit::redirect_call(code.ui_fx3, (const void *)hud_stub_fx3);
     if (!ok) {  // all four or none: the parts move together
         g_settings.hud_toward_edge = 0.0f;
         g_settings.hud_position = 0;

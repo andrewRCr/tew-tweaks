@@ -16,59 +16,49 @@ using modkit::test::check;
 
 // ---- stamina --------------------------------------------------------------------------------------------------------
 
-static void stamina_code_match_and_redirect() {
-    uint8_t *base = new_image(STATE_IMAGE);
-    check(!stamina_code_matches(base), "stamina: an empty image doesn't match");
-    memcpy(base + RVA_STAMINA_ADD, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD);
-    memcpy(base + RVA_DIFFICULTY, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY);
-    memcpy(base + RVA_GAME_TYPE, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE);
-    uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD + 4);
-    check(!stamina_code_matches(base), "stamina: a call aimed elsewhere doesn't match");
-    put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
-    check(stamina_code_matches(base), "stamina: the expected code matches");
-    slot = (uint64_t)(base + RVA_GAME_TYPE + 1);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    check(!stamina_code_matches(base), "stamina: a vtable slot pointing elsewhere doesn't match");
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    check(modkit::redirect_call(base + RVA_STAMINA_ADD_CALL, (const void *)stamina::h_stamina_add) &&
-              !stamina_code_matches(base),
-          "stamina: redirect the call; it no longer matches");
-    VirtualFree(base, 0, MEM_RELEASE);
+static constexpr int TEST_PLAYER_UPGRADES = 0x8b08;
+static constexpr int TEST_PLAYER_STAMINA_LEVEL = 0x8b28;
+static constexpr int TEST_DECL_STAMINA_LIST = 0xa8;
+static constexpr int TEST_DECL_STAMINA_NUM = 0xb0;
+
+static void set_stamina_offsets() {
+    stamina::g_code = {};
+    stamina::g_code.ok = true;
+    stamina::g_code.player_upgrades = TEST_PLAYER_UPGRADES;
+    stamina::g_code.player_stamina_level = TEST_PLAYER_STAMINA_LEVEL;
+    stamina::g_code.decl_stamina_list = TEST_DECL_STAMINA_LIST;
+    stamina::g_code.decl_stamina_num = TEST_DECL_STAMINA_NUM;
 }
 
 // a made-up player whose loaded upgrade table is table, and a stand-in for the game's stamina function: the loaded
 // table's entry for the player's level, as it reads it
-static uint8_t g_player[PLAYER_STAMINA_LEVEL + 8], g_decl[DECL_STAMINA_NUM + 8];
+static uint8_t g_player[TEST_PLAYER_STAMINA_LEVEL + 8], g_decl[TEST_DECL_STAMINA_NUM + 8];
 static float g_table[5];
 static void make_player(int num, int level, const float *table) {
     uint8_t *dp = g_decl;
     float *tp = g_table;
-    memcpy(g_player + PLAYER_UPGRADES, &dp, 8);
-    memcpy(g_decl + DECL_STAMINA_LIST, &tp, 8);
-    memcpy(g_decl + DECL_STAMINA_NUM, &num, 4);
-    memcpy(g_player + PLAYER_STAMINA_LEVEL, &level, 4);
+    memcpy(g_player + TEST_PLAYER_UPGRADES, &dp, 8);
+    memcpy(g_decl + TEST_DECL_STAMINA_LIST, &tp, 8);
+    memcpy(g_decl + TEST_DECL_STAMINA_NUM, &num, 4);
+    memcpy(g_player + TEST_PLAYER_STAMINA_LEVEL, &level, 4);
     memcpy(g_table, table, sizeof g_table);
 }
 static float stamina_add_stand_in(void *player) {
     uint8_t *decl;
     float *lv;
     int n, level;
-    memcpy(&decl, (uint8_t *)player + PLAYER_UPGRADES, 8);
-    memcpy(&n, decl + DECL_STAMINA_NUM, 4);
+    memcpy(&decl, (uint8_t *)player + TEST_PLAYER_UPGRADES, 8);
+    memcpy(&n, decl + TEST_DECL_STAMINA_NUM, 4);
     if (n <= 0) return 0;
-    memcpy(&lv, decl + DECL_STAMINA_LIST, 8);
-    memcpy(&level, (uint8_t *)player + PLAYER_STAMINA_LEVEL, 4);
+    memcpy(&lv, decl + TEST_DECL_STAMINA_LIST, 8);
+    memcpy(&level, (uint8_t *)player + TEST_PLAYER_STAMINA_LEVEL, 4);
     return lv[level - 1];
 }
 
 static void stamina_table_follows_difficulty_and_story() {
     using stamina::STAMINA_GAME, stamina::STAMINA_NEWER;
     uint8_t *base = state_image();
+    set_stamina_offsets();
     stamina::o_stamina_add = stamina_add_stand_in;
     struct {
         const char *what;
@@ -105,6 +95,7 @@ static void stamina_table_follows_difficulty_and_story() {
 static void stamina_leaves_an_unknown_table() {  // a table that is neither of the two: never written
     static const float other[5] = {0, 1, 3, 5, 8};
     uint8_t *base = state_image();
+    set_stamina_offsets();
     stamina::o_stamina_add = stamina_add_stand_in;
     stamina::g_setting = 1;
     game_says(base, 0, 0, true);
@@ -132,22 +123,6 @@ static void upgrade_text_by_language() {
               !stamina::stamina_text(0, "english", buf, sizeof buf) &&
               !stamina::stamina_text(6, "english", buf, sizeof buf),
           "upgrade text: another language, or a level outside 1 to 5: none");
-}
-
-static const size_t UPGRADE_IMAGE = RVA_SYS_LANG + 0x1000;
-
-static void upgrade_screen_code_match() {
-    uint8_t *base = new_image(UPGRADE_IMAGE);
-    check(!skill_code_matches(base), "upgrade screen: an empty image doesn't match");
-    memcpy(base + RVA_SKILL_KEY, SIG_SKILL_KEY, sizeof SIG_SKILL_KEY);
-    int32_t rel = (int32_t)(RVA_SKILL_FMT - (RVA_SKILL_KEY_FMT + 7));
-    uint8_t lea[7] = {0x48, 0x8d, 0x15};
-    memcpy(lea + 3, &rel, 4);
-    memcpy(base + RVA_SKILL_KEY_FMT, lea, 7);
-    check(!skill_code_matches(base), "upgrade screen: no key format: doesn't match");
-    memcpy(base + RVA_SKILL_FMT, SKILL_FMT, sizeof SKILL_FMT);
-    check(skill_code_matches(base), "upgrade screen: the expected code matches");
-    VirtualFree(base, 0, MEM_RELEASE);
 }
 
 static void upgrade_screen_key_answers() {
@@ -180,74 +155,78 @@ static void upgrade_screen_key_answers() {
 
 // ---- installing -----------------------------------------------------------------------------------------------------
 
-// each part's install() on a made-up image holding the expected code, as the start-up thread calls it once the code
-// checks pass: every patched call or function start is followed to the handler it should reach, and the log line is
-// the one the C build wrote in game with the same settings
+static const uint8_t SKILL_PROLOGUE[5] = {0x48, 0x89, 0x5c, 0x24, 0x08};
 
-static uint8_t *stamina_image(bool with_skill) {
-    uint8_t *base = new_image(STATE_IMAGE);
-    memcpy(base + RVA_STAMINA_ADD, SIG_STAMINA_ADD, sizeof SIG_STAMINA_ADD);
-    memcpy(base + RVA_DIFFICULTY, SIG_DIFFICULTY, sizeof SIG_DIFFICULTY);
-    memcpy(base + RVA_GAME_TYPE, SIG_GAME_TYPE, sizeof SIG_GAME_TYPE);
-    uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    put_sig_call(base, RVA_STAMINA_ADD_CALL, SIG_STAMINA_ADD_CALL, sizeof SIG_STAMINA_ADD_CALL, RVA_STAMINA_ADD);
+static uint8_t *stamina_image(StaminaCode *sc, SkillMenuCode *mc, bool with_skill) {
+    uint8_t *base = new_image(0x2000);
+    put_call(base, 0x200, 0x100);
+    *sc = {};
+    sc->ok = true;
+    sc->stamina_add = base + 0x100;
+    sc->stamina_add_call = base + 0x200;
+    sc->player_upgrades = TEST_PLAYER_UPGRADES;
+    sc->player_stamina_level = TEST_PLAYER_STAMINA_LEVEL;
+    sc->decl_stamina_list = TEST_DECL_STAMINA_LIST;
+    sc->decl_stamina_num = TEST_DECL_STAMINA_NUM;
+    *mc = {};
     if (with_skill) {
-        memcpy(base + RVA_SKILL_KEY, SIG_SKILL_KEY, sizeof SIG_SKILL_KEY);
-        int32_t rel = (int32_t)(RVA_SKILL_FMT - (RVA_SKILL_KEY_FMT + 7));
-        uint8_t lea[7] = {0x48, 0x8d, 0x15};
-        memcpy(lea + 3, &rel, 4);
-        memcpy(base + RVA_SKILL_KEY_FMT, lea, 7);
-        memcpy(base + RVA_SKILL_FMT, SKILL_FMT, sizeof SKILL_FMT);
+        memcpy(base + 0x400, SKILL_PROLOGUE, sizeof SKILL_PROLOGUE);
+        mc->ok = true;
+        mc->skill_key = base + 0x400;
+        mc->sys_lang_str = base + 0x800;
+    } else {
+        snprintf(mc->why, sizeof mc->why, "skill_key anchor missing");
     }
     return base;
 }
 
 static void install_stamina() {
-    uint8_t *base = stamina_image(true);
-    check(stamina_code_matches(base) && skill_code_matches(base), "install: the made-up stamina image matches");
+    StaminaCode bad = {};
+    SkillMenuCode no_menu = {};
+    check(!stamina::install(bad, no_menu, Settings()), "install: refuses unresolved StaminaCode");
+
+    StaminaCode sc = {};
+    SkillMenuCode mc = {};
+    uint8_t *base = stamina_image(&sc, &mc, true);
     Settings s;
     s.stamina = 2;
     capture_log();
-    bool ok = stamina::install(base, s);
+    bool ok = stamina::install(sc, mc, s);
     modkit::log::close();
-    check(ok && call_reaches(base + RVA_STAMINA_ADD_CALL, (const void *)stamina::h_stamina_add) &&
-              stamina::o_stamina_add == (void *)(base + RVA_STAMINA_ADD) && stamina::g_setting == 2,
+    check(ok && call_reaches(sc.stamina_add_call, (const void *)stamina::h_stamina_add) &&
+              stamina::o_stamina_add == (void *)sc.stamina_add && stamina::g_setting == 2,
           "install: the stamina call reaches h_stamina_add, which passes on to the game's");
-    // the key function's start: detoured through core/skill_menu.cpp, moving the first 5 bytes and jumping back
-    uint8_t *fn = base + RVA_SKILL_KEY;
+    uint8_t *fn = mc.skill_key;
     int32_t rel;
     memcpy(&rel, fn + 1, 4);
     uint8_t *stub = fn + 5 + rel;
     uint64_t back;
     memcpy(&back, stub + 16 + 5 + 6, 8);
-    check(fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 && !memcmp(stub + 16, SIG_SKILL_KEY, 5) &&
+    check(fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 && !memcmp(stub + 16, SKILL_PROLOGUE, 5) &&
               back == (uint64_t)(fn + 5),
           "install: the upgrade screen's key function is detoured and the original runs on");
     check(strstr(g_log_text, " stamina on (every difficulty)\n") &&
               strstr(g_log_text, " upgrade screen's sprint times follow the stamina table\n"),
           "install: logs \"stamina on (every difficulty)\" and the upgrade screen's line");
+    VirtualFree(base, 0, MEM_RELEASE);
 
-    uint8_t *plain = stamina_image(false);
+    uint8_t *plain = stamina_image(&sc, &mc, false);
     s.stamina = 1;
     capture_log();
-    ok = stamina::install(plain, s);
+    ok = stamina::install(sc, mc, s);
     modkit::log::close();
-    check(ok && call_reaches(plain + RVA_STAMINA_ADD_CALL, (const void *)stamina::h_stamina_add) &&
-              plain[RVA_SKILL_KEY] == 0 && strstr(g_log_text, " stamina on (Casual and Survival)\n") &&
-              strstr(g_log_text, " upgrade screen code differs"),
+    check(ok && call_reaches(sc.stamina_add_call, (const void *)stamina::h_stamina_add) && plain[0x400] == 0 &&
+              strstr(g_log_text, " stamina on (Casual and Survival)\n") &&
+              strstr(g_log_text, " upgrade screen: skill_key anchor missing"),
           "install: without the upgrade screen's code, stamina alone, logged as such");
+    VirtualFree(plain, 0, MEM_RELEASE);
     stamina::g_setting = 1;
 }
 
 static const modkit::test::Case CASES[] = {
-    CASE(stamina_code_match_and_redirect),
     CASE(stamina_table_follows_difficulty_and_story),
     CASE(stamina_leaves_an_unknown_table),
     CASE(upgrade_text_by_language),
-    CASE(upgrade_screen_code_match),
     CASE(upgrade_screen_key_answers),
     CASE(install_stamina),
 };

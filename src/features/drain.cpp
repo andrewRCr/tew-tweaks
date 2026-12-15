@@ -46,7 +46,6 @@ struct Pace {
 typedef float (*damage_fn)(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *decl, uintptr_t a5, uintptr_t a6,
                            uintptr_t a7, uintptr_t a8);
 
-static uint8_t *g_base;
 static damage_fn o_damage;
 static Pace g_paces[PACES];
 static const void *g_noted[NOTED];
@@ -92,7 +91,7 @@ static float h_damage(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *dec
                       uintptr_t a7, uintptr_t a8) {
     uint8_t guard_off = 0;
     int64_t now;
-    if (decl && modkit::read(decl + DECL_IGNORE_SKIP, &guard_off) && guard_off && game_state::time_us(g_base, &now) &&
+    if (decl && modkit::read(decl + DECL_IGNORE_SKIP, &guard_off) && guard_off && game_state::time_us(&now) &&
         !pass(g_paces, PACES, decl, now)) {
         if (modkit::log::on(1)) note(decl);
         return 0.0f;
@@ -109,13 +108,12 @@ static bool put_slot(uint8_t *slot, const void *fn) {
     return true;
 }
 
-bool install(uint8_t *base, const Settings &) {
-    g_base = base;
-    o_damage = (damage_fn)(void *)(base + RVA_PLAYER_DAMAGE);
-    uint8_t *player = base + RVA_PLAYER_VTABLE + 8 * SLOT_DAMAGE, *boxman = base + RVA_BOXMAN_VTABLE + 8 * SLOT_DAMAGE;
-    bool ok = put_slot(player, (const void *)h_damage);
-    if (ok && !put_slot(boxman, (const void *)h_damage)) {  // both or neither
-        put_slot(player, (const void *)o_damage);
+bool install(const DrainCode &code, const Settings &) {
+    if (!code.ok) return false;
+    o_damage = (damage_fn)(void *)code.player_damage;
+    bool ok = put_slot(code.player_slot, (const void *)h_damage);
+    if (ok && !put_slot(code.boxman_slot, (const void *)h_damage)) {  // both or neither
+        put_slot(code.player_slot, (const void *)o_damage);
         ok = false;
     }
     modkit::log::line(1, ok ? "grab drains paced to 30 fps"

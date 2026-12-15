@@ -5,16 +5,16 @@
 // Handgun (standard and 3-round burst, sharing weapon/upgrade/handgun) and Magnum (weapon/upgrade/magnum) are the only
 // weapons with accuracy upgrades. both have a 5.0 degree base spread on their projectile decl and an identical 5-level
 // accuracyOfFireLv table of coneScale values (1.0, 0.9, 0.8, 0.7, 0.5 -> 5.0, 4.5, 4.0, 3.5, 2.5 degrees). one getter
-// (game.h's RVA_CONE_SCALE) returns coneScale for both shot spread (RVA_SPREAD) and aim reticle sway (all five sway
-// sites). detouring RVA_CONE_SCALE keeps bullet spread and reticle sway in sync without mutating the game's decls:
+// (AccuracyCode::cone_scale) returns coneScale for both shot spread and aim reticle sway (all five sway sites).
+// detouring cone_scale keeps bullet spread and reticle sway in sync without mutating the game's decls:
 // when the setting applies (main story; Casual and Survival, or every difficulty with extra_base_accuracy=all) and the
 // weapon is Handgun or Magnum with the expected 5-level table, each tier shifts down by 0.2 (1.0 degree: 0.8, 0.7,
 // 0.6, 0.5, 0.3 -> 4.0, 3.5, 3.0, 2.5, 1.5 degrees), keeping every upgrade step's delta identical (-0.5, -0.5, -0.5,
 // -1.0 degrees). Shotgun, Sniper Rifle, Crossbow and Machine Gun are left untouched.
 //
 // the upgrade chair's displayed spread angles are strings in the language files ("5.0°" or "5,0°" across the seven
-// shipped languages), looked up through RVA_SKILL_KEY. because every step's delta is unchanged, only _value and
-// _percent keys for weapon_handgun_accuracy and weapon_magnum_accuracy are rewritten through core/skill_menu.cpp.
+// shipped languages), looked up through SkillMenuCode::skill_key. because every step's delta is unchanged, only _value
+// and _percent keys for weapon_handgun_accuracy and weapon_magnum_accuracy are rewritten through core/skill_menu.cpp.
 
 #include "features/accuracy.h"
 
@@ -38,6 +38,7 @@ static const char MAGNUM_KEY[] = "#str_skillmenu_text_weapon_magnum_accuracy_lv"
 typedef float (*cone_scale_fn)(void *weapon);
 
 static int g_setting = 1;  // Settings::extra_base_accuracy
+static AccuracyCode g_code;
 static cone_scale_fn o_cone_scale;
 
 // applies in the main story on Casual and Survival, or on every difficulty with extra_base_accuracy=all (setting 2)
@@ -57,9 +58,9 @@ static bool table_matches(const uint8_t *decl, int *weapon_type) {
     const uint8_t *list = nullptr;
     if (!decl || !modkit::read(decl + DECL_WEAPON_TYPE, &wtype)) return false;
     if (wtype != WEAPON_TYPE_HANDGUN && wtype != WEAPON_TYPE_MAGNUM) return false;
-    const uint8_t *upg = decl + DECL_UPGRADE_SETTINGS;
-    if (!modkit::read(upg + UPGRADE_ACCURACY_NUM, &num) || num != 5) return false;
-    if (!modkit::read(upg + UPGRADE_ACCURACY_LIST, &list) || !list) return false;
+    const uint8_t *upg = decl + g_code.decl_upgrade_settings;
+    if (!modkit::read(upg + g_code.upgrade_accuracy_num, &num) || num != 5) return false;
+    if (!modkit::read(upg + g_code.upgrade_accuracy_list, &list) || !list) return false;
     for (int i = 0; i < 5; i++) {
         float scale = 0.0f;
         if (!modkit::read(list + 8 * i, &scale) || fabsf(scale - ACCURACY_GAME[i]) > 1e-4f) return false;
@@ -73,12 +74,12 @@ static float h_cone_scale(uint8_t *weapon) {
     float orig = o_cone_scale(weapon);
     if (!weapon) return orig;
     const uint8_t *decl = nullptr;
-    if (!modkit::read(weapon + WEAPON_UPGRADE_DECL, &decl) || !decl) {
-        if (!modkit::read(weapon + WEAPON_DECL, &decl) || !decl) return orig;
+    if (!modkit::read(weapon + g_code.weapon_upgrade_decl, &decl) || !decl) {
+        if (!modkit::read(weapon + g_code.weapon_decl, &decl) || !decl) return orig;
     }
     int wtype = -1, level = 0;
     if (!table_matches(decl, &wtype)) return orig;
-    if (!modkit::read(weapon + WEAPON_ACCURACY_LEVEL, &level) || level < 1 || level > 5) return orig;
+    if (!modkit::read(weapon + g_code.weapon_accuracy_level, &level) || level < 1 || level > 5) return orig;
     int difficulty = -1, type = -1;
     int want = wanted_now(&difficulty, &type);
     float out = want == 1 ? ACCURACY_BOOSTED[level - 1] : orig;
@@ -133,17 +134,18 @@ static const char *rewrite_key(const char *key, const char *lang) {
     return t;
 }
 
-bool install(uint8_t *base, const Settings &s) {
+bool install(const AccuracyCode &code, const SkillMenuCode &menu, const Settings &s) {
+    if (!code.ok) return false;
     g_setting = s.extra_base_accuracy;
-    bool ok = modkit::detour(base + RVA_CONE_SCALE, CONE_SCALE_MOVED, (const void *)h_cone_scale,
-                             (void **)&o_cone_scale);
+    g_code = code;
+    bool ok = modkit::detour(code.cone_scale, CONE_SCALE_MOVED, (const void *)h_cone_scale, (void **)&o_cone_scale);
     modkit::log::line(1, ok ? (g_setting == 2 ? "accuracy on (every difficulty)" : "accuracy on (Casual and Survival)")
                             : "couldn't wrap the accuracy getter; accuracy as the game has it");
     if (!ok) return false;
-    skill_menu::Status st = skill_menu::attach(base, rewrite_key);
+    skill_menu::Status st = skill_menu::attach(menu, rewrite_key);
     if (st == skill_menu::MISMATCH) {
-        modkit::log::line(1, "upgrade screen code differs from the supported version; its accuracy angles as the game "
-                             "has them");
+        modkit::log::line(1, "upgrade screen: %s; its accuracy angles as the game has them",
+                          menu.why[0] ? menu.why : "not resolved");
         return true;
     }
     modkit::log::line(1, st == skill_menu::ATTACHED

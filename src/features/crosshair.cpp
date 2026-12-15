@@ -46,15 +46,15 @@ static bool allowed(void *player) {
     return visible;
 }
 
-bool install(uint8_t *base) {
-    if (!crosshair_code_matches(base)) {
-        modkit::log::line(1, "sighting HUD code differs from the supported version; crosshair unchanged");
+bool install(const CrosshairCode &code) {
+    if (!code.ok) {
+        modkit::log::line(1, "sighting HUD: %s; crosshair unchanged", code.why[0] ? code.why : "not resolved");
         return false;
     }
-    o_allowed = reinterpret_cast<allowed_fn>(base + RVA_SIGHT_ALLOWED);
-    has_tag = reinterpret_cast<tag_fn>(base + RVA_ANIM_HAS_TAG);
-    player_vtable = base + RVA_PLAYER_VTABLE;
-    bool ok = modkit::redirect_call(base + RVA_SIGHT_ALLOWED_CALL, (const void *)allowed);
+    o_allowed = reinterpret_cast<allowed_fn>(code.sight_allowed);
+    has_tag = reinterpret_cast<tag_fn>(code.anim_has_tag);
+    player_vtable = code.player_vtable;
+    bool ok = modkit::redirect_call(code.sight_allowed_call, (const void *)allowed);
     modkit::log::line(1, ok ? "hide crosshair when gun lowered: on" : "couldn't redirect the sighting HUD; crosshair unchanged");
     return ok;
 }

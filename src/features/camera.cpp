@@ -215,12 +215,13 @@ static void h_set(void *view, const void *entry) {
     o_set(view, copy);
 }
 
-bool install(uint8_t *base, const Settings &s) {
+bool install(const CameraCode &code, const Settings &s) {
+    if (!code.ok) return false;
     g_settings = s;
-    o_blend = (entry_fn)(void *)(base + RVA_BLEND);
-    o_set = (entry_fn)(void *)(base + RVA_SET);
-    bool ok = modkit::redirect_call(base + RVA_BLEND_CALL, (const void *)h_blend) &&
-              modkit::redirect_call(base + RVA_SET_CALL, (const void *)h_set);
+    o_blend = (entry_fn)(void *)code.blend;
+    o_set = (entry_fn)(void *)code.set;
+    bool ok = modkit::redirect_call(code.blend_call, (const void *)h_blend) &&
+              modkit::redirect_call(code.set_call, (const void *)h_set);
     modkit::log::line(1, ok ? "camera field of view on"
                             : "couldn't redirect the camera calls; field of view unchanged");
     return ok;

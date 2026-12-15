@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include "core/game.h"
 #include "core/settings.h"
 
 namespace tew::hud {
@@ -14,8 +15,8 @@ namespace tew::hud {
 /// stretch and whose drawing they report to the letterbox hook
 bool ui_calls_needed(const Settings &s);
 
-/// redirect the four UI placement calls (after game.h's hud_code_matches). logs the result.
+/// redirect the four UI placement calls (after find_game resolves HudCode). logs the result.
 /// @return false if they couldn't be redirected; the HUD then stays as the game has it
-bool install(uint8_t *base, const Settings &s);
+bool install(const HudCode &code, const Settings &s);
 
 }  // namespace tew::hud

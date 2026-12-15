@@ -2,10 +2,10 @@
 
 // buffer.cpp: the trigger buffer: a press of fire let go of a moment before the gun is ready still fires
 //
-// while the player aims, the game's weapon logic (RVA 0x914710) asks for a shot on each frame that fire is held and the
+// while the player aims, the game's weapon logic asks for a shot on each frame that fire is held and the
 // gun is ready: raised (240 to 350 ms after aim is pressed, as measured) and recovered from its last shot (about a
 // second for the handgun). a press let go of before then is lost, during the raise as between shots. the weapon logic
-// reads the buttons from the player's commands, which reach it through one setter (game.h's RVA_SET_USERCMD), and the
+// reads the buttons from the player's commands, which reach it through one setter (BufferCode::set_usercmd), and the
 // mod stands in front of that setter. when the player lets go of fire while aiming and no shot has gone off since the
 // press, the mod keeps fire held in the commands for up to trigger_buffer_ms of game time, so the shot goes off as soon
 // as the gun is ready, as if the press had lasted that long. the hold ends at the first shot (counted where the fire
@@ -49,8 +49,8 @@ typedef float (*spread_fn)(void *player);
 typedef void *(*in_hand_fn)(void *self, int slot);
 typedef void *(*as_weapon_fn)(void *item);
 
-static uint8_t *g_base;
 static int64_t g_window_us;
+static int g_weapon_decl = 8;
 static set_fn o_set;
 static spread_fn o_spread;
 static in_hand_fn o_in_hand;
@@ -108,7 +108,7 @@ static bool allowed(void *self) {
     void *weapon = item ? o_as_weapon(item) : nullptr;
     const uint8_t *decl = nullptr;
     int kind = -1;
-    if (!weapon || !modkit::read((const uint8_t *)weapon + WEAPON_DECL, &decl) || !decl ||
+    if (!weapon || !modkit::read((const uint8_t *)weapon + g_weapon_decl, &decl) || !decl ||
         !modkit::read(decl + DECL_WEAPON_KIND, &kind)) {
         modkit::log::line(2, "trigger buffer: no weapon in hand");
         return false;
@@ -148,7 +148,7 @@ static float h_spread(void *player) {
 static uint64_t h_set(void *self, const uint8_t *cmd, const uint8_t *cmd2) {
     int64_t now;
     // the two callers that apply tracker 2's command again pass it as cmd: not a new command, so it is left alone
-    if (!cmd || cmd == (const uint8_t *)self + TRACKER2_CMD || !game_state::time_us(g_base, &now))
+    if (!cmd || cmd == (const uint8_t *)self + TRACKER2_CMD || !game_state::time_us(&now))
         return o_set(self, cmd, cmd2);
     uint32_t buttons;
     memcpy(&buttons, cmd, 4);
@@ -174,15 +174,16 @@ static uint64_t h_set(void *self, const uint8_t *cmd, const uint8_t *cmd2) {
     return o_set(self, one, second);
 }
 
-bool install(uint8_t *base, const Settings &s) {
-    g_base = base;
+bool install(const BufferCode &code, const Settings &s) {
+    if (!code.ok) return false;
     g_window_us = (int64_t)s.trigger_buffer_ms * 1000;
-    o_spread = (spread_fn)(void *)(base + RVA_SPREAD);
-    o_in_hand = (in_hand_fn)(void *)(base + RVA_IN_HAND);
-    o_as_weapon = (as_weapon_fn)(void *)(base + RVA_AS_WEAPON);
+    g_weapon_decl = code.weapon_decl;
+    o_spread = (spread_fn)(void *)code.spread;
+    o_in_hand = (in_hand_fn)(void *)code.in_hand;
+    o_as_weapon = (as_weapon_fn)(void *)code.as_weapon;
     // shots are counted first, so a hold never starts without them
-    bool ok = modkit::redirect_call(base + RVA_SPREAD_CALL, (const void *)h_spread) &&
-              modkit::detour(base + RVA_SET_USERCMD, SET_USERCMD_MOVED, (const void *)h_set, (void **)&o_set);
+    bool ok = modkit::redirect_call(code.spread_call, (const void *)h_spread) &&
+              modkit::detour(code.set_usercmd, SET_USERCMD_MOVED, (const void *)h_set, (void **)&o_set);
     if (ok) modkit::log::line(1, "trigger buffer: fire held up to %d ms after an early release while aiming",
                               s.trigger_buffer_ms);
     else modkit::log::line(1, "couldn't patch the fire and command code; no trigger buffer");

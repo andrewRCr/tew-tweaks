@@ -93,29 +93,26 @@ static float fake_damage(void *self, uintptr_t a2, uintptr_t a3, const uint8_t *
     return 0.75f;
 }
 
-static void drain_code_match_and_install() {
-    uint8_t *base = new_image(RVA_GAME + 0x1000);
-    uint8_t *game = new_image(GAME_TIME_US + 0x1000);
-    check(!drain_code_matches(base), "no damage code: it doesn't match");
-    memcpy(base + RVA_PLAYER_DAMAGE, SIG_PLAYER_DAMAGE, sizeof SIG_PLAYER_DAMAGE);
-    memcpy(base + RVA_GAME_TIME, SIG_GAME_TIME, sizeof SIG_GAME_TIME);
-    int32_t rel = (int32_t)(RVA_TIME_MS - (RVA_GAME_TIME + sizeof SIG_GAME_TIME + 4));
-    memcpy(base + RVA_GAME_TIME + sizeof SIG_GAME_TIME, &rel, 4);
-    memcpy(base + RVA_TIME_MS, SIG_TIME_MS, sizeof SIG_TIME_MS);
-    uint64_t fn = (uint64_t)(base + RVA_PLAYER_DAMAGE), time_fn = (uint64_t)(base + RVA_GAME_TIME);
-    memcpy(base + RVA_PLAYER_VTABLE + 8 * SLOT_DAMAGE, &fn, 8);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TIME, &time_fn, 8);
-    check(!drain_code_matches(base), "one player vtable not pointing at Damage: it doesn't match");
-    memcpy(base + RVA_BOXMAN_VTABLE + 8 * SLOT_DAMAGE, &fn, 8);
-    check(drain_code_matches(base), "the expected damage code matches");
-    memcpy(base + RVA_GAME, &game, 8);
+static void drain_install_and_dispatch() {
+    DrainCode bad = {};
+    check(!drain::install(bad, Settings()), "install: refuses unresolved DrainCode");
 
-    check(drain::install(base, Settings()), "install the pacing function");
+    uint8_t *state = state_image();
+    uint8_t *base = new_image(0x2000);
+    uint64_t fn = (uint64_t)(base + 0x100);
+    memcpy(base + 0x800, &fn, 8);
+    memcpy(base + 0x808, &fn, 8);
+    DrainCode code = {};
+    code.ok = true;
+    code.player_damage = base + 0x100;
+    code.player_slot = base + 0x800;
+    code.boxman_slot = base + 0x808;
+
+    check(drain::install(code, Settings()), "install the pacing function");
     uint64_t slot1, slot2;
-    memcpy(&slot1, base + RVA_PLAYER_VTABLE + 8 * SLOT_DAMAGE, 8);
-    memcpy(&slot2, base + RVA_BOXMAN_VTABLE + 8 * SLOT_DAMAGE, 8);
-    check(slot1 == (uint64_t)drain::h_damage && slot2 == slot1 && !drain_code_matches(base),
-          "both players' Damage slots hold it, and the code no longer matches");
+    memcpy(&slot1, code.player_slot, 8);
+    memcpy(&slot2, code.boxman_slot, 8);
+    check(slot1 == (uint64_t)drain::h_damage && slot2 == slot1, "both players' Damage slots hold it");
     drain::o_damage = fake_damage;  // the game's Damage
     memset(drain::g_paces, 0, sizeof drain::g_paces);
     typedef float (*slot_fn)(void *, uintptr_t, uintptr_t, const uint8_t *, uintptr_t, uintptr_t, uintptr_t,
@@ -128,7 +125,7 @@ static void drain_code_match_and_install() {
     float got[5];
     int64_t times[5] = {5000000, 5016667, 5033334, 5050000, 5066667};
     for (int i = 0; i < 5; i++) {
-        memcpy(game + GAME_TIME_US, &times[i], 8);
+        memcpy(g_game + FAKE_GAME_TIME_US, &times[i], 8);
         got[i] = call((void *)1, 2, 3, choking, 5, 6, 7, 8);
     }
     char what[160];
@@ -140,20 +137,20 @@ static void drain_code_match_and_install() {
           what);
     uintptr_t want[8] = {1, 2, 3, (uintptr_t)choking, 5, 6, 7, 8};
     check(!memcmp(g_damage_args, want, sizeof want), "the game's Damage is given every argument, stack ones too");
-    memcpy(game + GAME_TIME_US, &times[4], 8);
+    memcpy(g_game + FAKE_GAME_TIME_US, &times[4], 8);
     check(close_to(call((void *)1, 2, 3, other, 5, 6, 7, 8), 0.75f) &&
               close_to(call((void *)1, 2, 3, other, 5, 6, 7, 8), 0.75f) && g_damage_calls == 5,
           "damage with the guard on goes through every time");
     check(close_to(call((void *)1, 2, 3, nullptr, 5, 6, 7, 8), 0.75f), "a call without a damage type goes through");
-    VirtualFree(game, 0, MEM_RELEASE);
     VirtualFree(base, 0, MEM_RELEASE);
+    VirtualFree(state, 0, MEM_RELEASE);
 }
 
 static const modkit::test::Case CASES[] = {
     CASE(drain_paced_at_each_frame_rate),
     CASE(drain_leaves_other_hits),
     CASE(drain_two_drains_at_once),
-    CASE(drain_code_match_and_install),
+    CASE(drain_install_and_dispatch),
 };
 
 int main(int argc, char **argv) { return modkit::test::run(CASES, argc, argv); }

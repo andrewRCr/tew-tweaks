@@ -6,9 +6,11 @@
 
 #include <stdint.h>
 
+#include "core/game.h"
+
 namespace tew::crosshair {
 
-/// redirect the sighting HUD's visibility check if the game code matches
-bool install(uint8_t *base);
+/// redirect the sighting HUD's visibility check using resolved CrosshairCode
+bool install(const CrosshairCode &code);
 
 }  // namespace tew::crosshair

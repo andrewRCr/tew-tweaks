@@ -83,20 +83,6 @@ static void letterbox_forced_in_the_scope_only() {
     camera::g_scoped = false;
 }
 
-static void letterbox_code_match_and_redirect() {
-    size_t size = RVA_LB_FORCE + 0x1000;
-    uint8_t *base = new_image(size);
-    check(!lb_code_matches(base), "no letterbox code: it doesn't match");
-    memcpy(base + RVA_LB_FORCE, SIG_LB_FORCE, sizeof SIG_LB_FORCE);
-    put_sig_call(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE + 16);
-    check(!lb_code_matches(base), "a letterbox call aimed elsewhere doesn't match");
-    put_sig_call(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE);
-    check(lb_code_matches(base), "the expected letterbox code matches");
-    check(modkit::redirect_call(base + RVA_LB_FORCE_CALL, (const void *)scope::h_lbforce) && !lb_code_matches(base),
-          "redirect the letterbox call; it no longer matches");
-    VirtualFree(base, 0, MEM_RELEASE);
-}
-
 // ---- the scope's image ---------------------------------------------------------------------------------------------
 
 // the scope decl's stages, each a particle stage -> tngPrt_t -> tngPrtUi_t holding its positions
@@ -163,24 +149,29 @@ static void scope_image_fills_the_screen() {
 // ---- installing -----------------------------------------------------------------------------------------------------
 
 static void install_scope() {
-    uint8_t *base = new_image(RVA_LB_FORCE + 0x1000);
-    memcpy(base + RVA_LB_FORCE, SIG_LB_FORCE, sizeof SIG_LB_FORCE);
-    put_sig_call(base, RVA_LB_FORCE_CALL, SIG_LB_FORCE_CALL, sizeof SIG_LB_FORCE_CALL, RVA_LB_FORCE);
-    check(lb_code_matches(base), "install: the made-up letterbox image matches");
+    ScopeCode bad = {};
+    check(!scope::install(bad, Settings()), "install: refuses unresolved ScopeCode");
+    uint8_t *base = new_image(0x2000);
+    put_call(base, 0x200, 0x100);
+    ScopeCode code = {};
+    code.ok = true;
+    code.lb_force = base + 0x100;
+    code.lb_force_call = base + 0x200;
+    code.letterbox = (const volatile int *)(base + 0x800);
     capture_log();
-    bool ok = scope::install(base, Settings());
+    bool ok = scope::install(code, Settings());
     modkit::log::close();
-    check(ok && scope::g_full_screen && call_reaches(base + RVA_LB_FORCE_CALL, (const void *)scope::h_lbforce) &&
-              scope::o_lbforce == (void *)(base + RVA_LB_FORCE),
+    check(ok && scope::g_full_screen && call_reaches(code.lb_force_call, (const void *)scope::h_lbforce) &&
+              scope::o_lbforce == (void *)code.lb_force && scope::g_letterbox == code.letterbox,
           "install: the letterbox call reaches h_lbforce, which passes on to the game's");
     check(strstr(g_log_text, " full-screen scope on\n") != nullptr, "install: logs \"full-screen scope on\"");
+    VirtualFree(base, 0, MEM_RELEASE);
     scope_reset();
 }
 
 static const modkit::test::Case CASES[] = {
     CASE(letterbox_forced_in_the_scope_only),
     CASE(scope_image_fills_the_screen),
-    CASE(letterbox_code_match_and_redirect),
     CASE(install_scope),
 };
 

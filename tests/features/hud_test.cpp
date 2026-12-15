@@ -192,32 +192,6 @@ static void hud_swf_is_the_life_gauge() {
           "the partner's gauge is a HUD SWF, told apart from the player's");
 }
 
-static void hud_code_match_and_redirect() {
-    size_t size = RVA_UI_FX3 + 0x1000;
-    uint8_t *base = new_image(size);
-    check(!hud_code_matches(base), "no UI code: the HUD code doesn't match");
-    memcpy(base + RVA_CALC, SIG_CALC, sizeof SIG_CALC);
-    memcpy(base + RVA_UI_RENDER, SIG_UI_RENDER, sizeof SIG_UI_RENDER);
-    put_sig_call(base, RVA_UI_SPRITE, SIG_UI_SPRITE, sizeof SIG_UI_SPRITE, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX1, SIG_UI_FX1, sizeof SIG_UI_FX1, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX2, SIG_UI_FX2, sizeof SIG_UI_FX2, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX3, SIG_UI_FX3, sizeof SIG_UI_FX3, RVA_CALC + 4);
-    check(!hud_code_matches(base), "a UI call aimed elsewhere doesn't match");
-    put_sig_call(base, RVA_UI_FX3, SIG_UI_FX3, sizeof SIG_UI_FX3, RVA_CALC);
-    check(hud_code_matches(base), "the expected UI code matches");
-    check(modkit::redirect_call(base + RVA_UI_SPRITE, (const void *)hud::hud_stub_sprite),
-          "redirect the sprite's UI call");
-    int32_t rel;
-    memcpy(&rel, base + RVA_UI_SPRITE + 1, 4);
-    uint8_t *stub = base + RVA_UI_SPRITE + 5 + rel;
-    uint64_t target;
-    memcpy(&target, stub + 6, 8);
-    check(stub[0] == 0xff && stub[1] == 0x25 && target == (uint64_t)hud::hud_stub_sprite,
-          "the sprite's UI call reaches its stub");
-    check(!hud_code_matches(base), "a redirected UI call no longer matches");
-    VirtualFree(base, 0, MEM_RELEASE);
-}
-
 // the HUD in the bottom right, at 3840x2160 (scale 3, safe margin 38.4) with the game's anchoring: the block's far
 // corner lands as far from the bottom and right edges as the game puts its near corner from the top and left. the
 // game functions say main story (type 0) or a DLC (3).
@@ -311,7 +285,7 @@ static void hud_bottom_right_placement() {
     }
     {
         hud::g_settings.hud_position = 1;
-        game_state::init(base, false);
+        game_state::init(make_state_code(base, false));
         g_test_letterbox = 0;
         camera::g_scoped = false;
         float in[2] = {100, 50}, out[4];
@@ -345,45 +319,52 @@ static void hud_bottom_right_placement() {
 // checks pass: every patched call or function start is followed to the handler it should reach, and the log line is
 // the one the C build wrote in game with the same settings
 
-static uint8_t *hud_image() {
-    uint8_t *base = new_image(RVA_UI_FX3 + 0x1000);
-    memcpy(base + RVA_CALC, SIG_CALC, sizeof SIG_CALC);
-    memcpy(base + RVA_UI_RENDER, SIG_UI_RENDER, sizeof SIG_UI_RENDER);
-    put_sig_call(base, RVA_UI_SPRITE, SIG_UI_SPRITE, sizeof SIG_UI_SPRITE, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX1, SIG_UI_FX1, sizeof SIG_UI_FX1, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX2, SIG_UI_FX2, sizeof SIG_UI_FX2, RVA_CALC);
-    put_sig_call(base, RVA_UI_FX3, SIG_UI_FX3, sizeof SIG_UI_FX3, RVA_CALC);
+static uint8_t *hud_image(HudCode *out) {
+    uint8_t *base = new_image(0x2000);
+    put_call(base, 0x200, 0x100);
+    put_call(base, 0x220, 0x100);
+    put_call(base, 0x240, 0x100);
+    put_call(base, 0x260, 0x100);
+    *out = {};
+    out->ok = true;
+    out->calc = base + 0x100;
+    out->ui_sprite = base + 0x200;
+    out->ui_fx1 = base + 0x220;
+    out->ui_fx2 = base + 0x240;
+    out->ui_fx3 = base + 0x260;
+    out->letterbox = (const volatile int *)(base + 0x800);
     return base;
 }
 
-// the stamina code and the game's two functions; with_skill adds the upgrade screen's key function and its format
-
 static void install_hud() {
+    HudCode bad = {};
+    check(!hud::install(bad, Settings()), "install: refuses unresolved HudCode");
     for (int position = 0; position < 2; position++) {
-        uint8_t *base = hud_image();
+        HudCode code = {};
+        uint8_t *base = hud_image(&code);
         Settings s;
         s.hud_position = position;
         capture_log();
-        bool ok = hud::install(base, s);
+        bool ok = hud::install(code, s);
         modkit::log::close();
         char what[160];
         snprintf(what, sizeof what, "install (position=%s): each UI call reaches its own stub",
                  HUD_POSITIONS[position]);
-        check(ok && call_reaches(base + RVA_UI_SPRITE, (const void *)hud::hud_stub_sprite) &&
-                  call_reaches(base + RVA_UI_FX1, (const void *)hud::hud_stub_fx1) &&
-                  call_reaches(base + RVA_UI_FX2, (const void *)hud::hud_stub_fx2) &&
-                  call_reaches(base + RVA_UI_FX3, (const void *)hud::hud_stub_fx3),
+        check(ok && call_reaches(code.ui_sprite, (const void *)hud::hud_stub_sprite) &&
+                  call_reaches(code.ui_fx1, (const void *)hud::hud_stub_fx1) &&
+                  call_reaches(code.ui_fx2, (const void *)hud::hud_stub_fx2) &&
+                  call_reaches(code.ui_fx3, (const void *)hud::hud_stub_fx3),
               what);
         snprintf(what, sizeof what, "install (position=%s): Calc and the letterbox setting are the game's",
                  HUD_POSITIONS[position]);
-        check(hud::o_calc == (void *)(base + RVA_CALC) &&
-                  hud::g_letterbox == (const volatile int *)(base + RVA_LETTERBOX) &&
+        check(hud::o_calc == (void *)code.calc && hud::g_letterbox == code.letterbox &&
                   hud::g_settings.hud_position == position,
               what);
         const char *want = position ? " HUD in the bottom right\n" : " HUD raise on\n";
         snprintf(what, sizeof what, "install (position=%s): logs \"%.*s\"", HUD_POSITIONS[position],
                  (int)strlen(want) - 2, want + 1);
         check(strstr(g_log_text, want) != nullptr, what);
+        VirtualFree(base, 0, MEM_RELEASE);
     }
     hud_reset();
 }
@@ -399,14 +380,16 @@ static void hud_ui_calls_for_the_scope() {
     check(hud::ui_calls_needed(s), "the UI calls: needed for the bottom right at toward_edge=0");
     s.hud_position = 0, s.hud_toward_edge = 1.0f;
     check(hud::ui_calls_needed(s), "the UI calls: needed for any raise");
-    uint8_t *base = hud_image();
+    HudCode code = {};
+    uint8_t *base = hud_image(&code);
     s = Settings();
     s.hud_toward_edge = 0.0f;
     capture_log();
-    bool ok = hud::install(base, s);
+    bool ok = hud::install(code, s);
     modkit::log::close();
     check(ok && strstr(g_log_text, " UI calls redirected for the scope; HUD unchanged\n") != nullptr,
           "install (toward_edge=0, top_left): logs that the UI calls serve the scope alone");
+    VirtualFree(base, 0, MEM_RELEASE);
     hud_reset();
 }
 
@@ -416,7 +399,6 @@ static const modkit::test::Case CASES[] = {
     CASE(hud_stays_raised_in_a_scope_without_bars),
     CASE(hud_passes_effects_to_the_scope),
     CASE(hud_swf_is_the_life_gauge),
-    CASE(hud_code_match_and_redirect),
     CASE(hud_bottom_right_placement),
     CASE(install_hud),
     CASE(hud_ui_calls_for_the_scope),

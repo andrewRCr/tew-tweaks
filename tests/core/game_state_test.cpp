@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// game_state_test.cpp: tests of the difficulty and game type, asked of the game's own functions (core/game_state.cpp)
+// game_state_test.cpp: tests of the difficulty, game type and game time (core/game_state.cpp)
 //
 //   game_state_test.exe [case ...]
 //
@@ -41,8 +41,8 @@ static void jump_to(uint8_t *at, int (*fn)(void *)) {
 // a state image whose functions answer difficulty and type through the counting stand-ins
 static uint8_t *counted_image(int difficulty, int type) {
     uint8_t *base = state_image();
-    jump_to(base + RVA_DIFFICULTY, counted_difficulty);
-    jump_to(base + RVA_GAME_TYPE, counted_type);
+    jump_to(base + FAKE_DIFFICULTY, counted_difficulty);
+    jump_to(base + FAKE_GAME_TYPE, counted_type);
     FlushInstructionCache(GetCurrentProcess(), base, STATE_IMAGE);
     g_difficulty = difficulty, g_type = type, g_calls = 0, g_called_with = nullptr;
     return base;
@@ -71,7 +71,7 @@ static void read_asks_the_games_own_functions() {
 
 static void read_refuses_unchecked_functions() {
     uint8_t *base = counted_image(2, 0);
-    game_state::init(base, false);
+    game_state::init(make_state_code(base, false));
     refused("functions not checked");
     VirtualFree(base, 0, MEM_RELEASE);
 }
@@ -79,7 +79,7 @@ static void read_refuses_unchecked_functions() {
 static void read_refuses_without_a_game_object() {
     uint8_t *base = counted_image(2, 0);
     void *none = nullptr;
-    memcpy(base + RVA_GAME, &none, 8);
+    memcpy(base + FAKE_GAME_PTR, &none, 8);
     refused("no game object");
     VirtualFree(base, 0, MEM_RELEASE);
 }
@@ -87,9 +87,9 @@ static void read_refuses_without_a_game_object() {
 static void read_refuses_another_vtable() {
     uint8_t *base = counted_image(2, 0);
     // another object's vtable, a copy of idGameLocal's whose slots still hold the game's two functions
-    uint8_t *copy = base + RVA_GAME + 0x100;
-    memcpy(copy + 8 * SLOT_DIFFICULTY, base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, 8);
-    memcpy(copy + 8 * SLOT_GAME_TYPE, base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, 8);
+    uint8_t *copy = base + FAKE_GAME_PTR + 0x100;
+    memcpy(copy + 8 * SLOT_DIFFICULTY, base + FAKE_GAME_VTABLE + 8 * SLOT_DIFFICULTY, 8);
+    memcpy(copy + 8 * SLOT_GAME_TYPE, base + FAKE_GAME_VTABLE + 8 * SLOT_GAME_TYPE, 8);
     memcpy(g_game, &copy, 8);
     refused("the game object's vtable isn't idGameLocal's");
     VirtualFree(base, 0, MEM_RELEASE);
@@ -98,18 +98,30 @@ static void read_refuses_another_vtable() {
 static void read_refuses_a_slot_holding_another_function() {
     uint8_t *base = counted_image(2, 0);
     // other functions beside the game's, which answer as the game's would
-    uint8_t *other_d = base + RVA_DIFFICULTY + 0x20, *other_t = base + RVA_GAME_TYPE + 0x20;
+    uint8_t *other_d = base + FAKE_DIFFICULTY + 0x20, *other_t = base + FAKE_GAME_TYPE + 0x20;
     jump_to(other_d, counted_difficulty);
     jump_to(other_t, counted_type);
     FlushInstructionCache(GetCurrentProcess(), base, STATE_IMAGE);
     uint64_t slot, elsewhere = (uint64_t)other_d;
-    memcpy(&slot, base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, 8);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &elsewhere, 8);
+    memcpy(&slot, base + FAKE_GAME_VTABLE + 8 * SLOT_DIFFICULTY, 8);
+    memcpy(base + FAKE_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &elsewhere, 8);
     refused("the difficulty slot holds another function");
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
+    memcpy(base + FAKE_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
     elsewhere = (uint64_t)other_t;
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &elsewhere, 8);
+    memcpy(base + FAKE_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &elsewhere, 8);
     refused("the game-type slot holds another function");
+    VirtualFree(base, 0, MEM_RELEASE);
+}
+
+// ---- time_us -----------------------------------------------------------------------------------------------------
+
+static void time_us_reads_game_timer() {
+    uint8_t *base = state_image();
+    int64_t want = 123456789, got = 0;
+    memcpy(g_game + FAKE_GAME_TIME_US, &want, 8);
+    check(game_state::time_us(&got) && got == want, "time_us reads idGameLocal's timer");
+    game_state::init(make_state_code(base, true, false));
+    check(!game_state::time_us(&got), "time_us refuses when time_ok is false");
     VirtualFree(base, 0, MEM_RELEASE);
 }
 
@@ -119,9 +131,9 @@ static void main_story_follows_the_game_type() {
     uint8_t *base = counted_image(2, 0);
     check(game_state::main_story(), "main story: game type 0");
     g_type = 3;
-    game_state::init(base, true);
+    game_state::init(make_state_code(base));
     check(!game_state::main_story(), "a DLC: game type 3");
-    game_state::init(base, false);
+    game_state::init(make_state_code(base, false));
     check(!game_state::main_story(), "not known (the functions not checked): not the main story");
     VirtualFree(base, 0, MEM_RELEASE);
 }
@@ -136,7 +148,7 @@ static void main_story_asks_again_at_most_once_a_second() {
     game_state::g_main_story_at = game_state::g_main_story_at - 100;
     check(!game_state::main_story() && g_calls == 4, "a second later: the game asked again, now a DLC");
     g_type = 0;
-    game_state::init(base, true);
+    game_state::init(make_state_code(base));
     check(game_state::main_story() && g_calls == 6, "init: the game asked again at once");
     VirtualFree(base, 0, MEM_RELEASE);
 }
@@ -147,6 +159,7 @@ static const modkit::test::Case CASES[] = {
     CASE(read_refuses_without_a_game_object),
     CASE(read_refuses_another_vtable),
     CASE(read_refuses_a_slot_holding_another_function),
+    CASE(time_us_reads_game_timer),
     CASE(main_story_follows_the_game_type),
     CASE(main_story_asks_again_at_most_once_a_second),
 };

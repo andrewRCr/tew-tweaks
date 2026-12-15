@@ -6,13 +6,14 @@
 
 #include <stdint.h>
 
+#include "core/game.h"
 #include "core/settings.h"
 
 namespace tew::accuracy {
 
-/// wrap the weapon accuracy cone-scale getter, then attach the upgrade screen's angle text (after game.h's
-/// accuracy_code_matches; the upgrade screen only if skill_code_matches too). logs each result.
+/// wrap the weapon accuracy cone-scale getter, then attach the upgrade screen's angle text (when menu.ok is true).
+/// logs each result.
 /// @return false if the cone-scale getter couldn't be wrapped; true even if the upgrade screen is left alone
-bool install(uint8_t *base, const Settings &s);
+bool install(const AccuracyCode &code, const SkillMenuCode &menu, const Settings &s);
 
 }  // namespace tew::accuracy

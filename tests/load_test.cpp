@@ -5,8 +5,7 @@
 //   load_test.exe <folder holding the DLL and TEW_Tweaks.ini> <its name: TEW_Tweaks.asi or dinput8.dll> [case ...]
 //
 // the ini there is expected to set fov=70, aim_fov=60, aim_distance=5 and log=1 and leave the rest out. this test is
-// not the game, so the log should show those values and "not the supported game version". exit status 0 if every
-// case passes.
+// not the game, so the log should show those values and "not EvilWithin.exe". exit status 0 if every case passes.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -61,7 +60,7 @@ static void log_shows_the_settings_and_refuses_another_exe() {
     bool ok = strstr(log, "fov=70.0 aim_fov=60.0 aim_distance=5.0 safe_haven_camera=closer hud toward_edge=62.0 position=top_left "
                           "fullscreen_scope=1 hide_crosshair_when_gun_lowered=1 stamina extra_base=casual_survival fixes grab_drain_30fps=1 gunplay "
                           "trigger_buffer_ms=150 extra_base_accuracy=casual_survival log=1") &&
-              strstr(log, "not the supported game version");
+              strstr(log, "not EvilWithin.exe");
     check(ok, "log shows the ini's values and refuses a foreign executable");
 }
 

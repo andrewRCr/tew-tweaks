@@ -8,13 +8,14 @@
 #include <windows.h>
 #include <stdint.h>
 
+#include "core/game.h"
 #include "core/settings.h"
 
 namespace tew::camera {
 
-/// redirect the camera's two mode-change calls (after game.h's code_matches). logs the result.
+/// redirect the camera's two mode-change calls (after find_game resolves CameraCode). logs the result.
 /// @return false if they couldn't be redirected; the camera then stays as the game has it
-bool install(uint8_t *base, const Settings &s);
+bool install(const CameraCode &code, const Settings &s);
 
 /// the camera is in a scope mode (the rifle's)
 bool scoped();

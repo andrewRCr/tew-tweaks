@@ -25,9 +25,9 @@ inline uint8_t *new_image(size_t size) {
     return (uint8_t *)VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
 }
 
-/// a call at rva to target, with the bytes before it (sig ends with the call's e8)
-inline void put_sig_call(uint8_t *base, uint32_t call, const uint8_t *sig, size_t n, uint32_t target) {
-    memcpy(base + call - (n - 1), sig, n);
+/// write a 5-byte relative call (e8 rel32) at base + call aiming at base + target
+inline void put_call(uint8_t *base, uint32_t call, uint32_t target) {
+    base[call] = 0xe8;
     int32_t rel = (int32_t)(target - (call + 5));
     memcpy(base + call + 1, &rel, 4);
 }
@@ -63,24 +63,41 @@ inline void capture_log() {
     modkit::log::open(o);
 }
 
-/// the size of a state image: the two game functions (each "mov eax, imm32; ret", set per case), idGameLocal's
-/// vtable pointing at them, and its pointer to a made-up game object
-inline constexpr size_t STATE_IMAGE = RVA_GAME + 0x1000;
+/// offsets inside a made-up state image (small enough to allocate in a few pages)
+inline constexpr size_t STATE_IMAGE = 0x4000;
+inline constexpr uint32_t FAKE_DIFFICULTY = 0x100;
+inline constexpr uint32_t FAKE_GAME_TYPE = 0x180;
+inline constexpr uint32_t FAKE_GAME_VTABLE = 0x1000;
+inline constexpr uint32_t FAKE_GAME_PTR = 0x2000;
+inline constexpr int FAKE_GAME_TIME_US = 0x20;
 
 /// the made-up game object a state image points to
 inline uint8_t g_game[64];
 
+/// build a GameStateCode pointing at a state image
+inline GameStateCode make_state_code(const uint8_t *base, bool ok = true, bool time_ok = true) {
+    GameStateCode c = {};
+    c.ok = ok;
+    c.game_ptr = base + FAKE_GAME_PTR;
+    c.game_vtable = base + FAKE_GAME_VTABLE;
+    c.difficulty = base + FAKE_DIFFICULTY;
+    c.game_type = base + FAKE_GAME_TYPE;
+    c.time_ok = time_ok;
+    c.game_time_us = FAKE_GAME_TIME_US;
+    return c;
+}
+
 /// a new state image, given to game_state::init
 inline uint8_t *state_image() {
     uint8_t *base = new_image(STATE_IMAGE);
-    uint64_t slot = (uint64_t)(base + RVA_DIFFICULTY);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
-    slot = (uint64_t)(base + RVA_GAME_TYPE);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
-    uint8_t *vt = base + RVA_GAME_VTABLE, *gp = g_game;
+    uint64_t slot = (uint64_t)(base + FAKE_DIFFICULTY);
+    memcpy(base + FAKE_GAME_VTABLE + 8 * SLOT_DIFFICULTY, &slot, 8);
+    slot = (uint64_t)(base + FAKE_GAME_TYPE);
+    memcpy(base + FAKE_GAME_VTABLE + 8 * SLOT_GAME_TYPE, &slot, 8);
+    uint8_t *vt = base + FAKE_GAME_VTABLE, *gp = g_game;
     memcpy(g_game, &vt, 8);
-    memcpy(base + RVA_GAME, &gp, 8);
-    game_state::init(base, true);
+    memcpy(base + FAKE_GAME_PTR, &gp, 8);
+    game_state::init(make_state_code(base));
     return base;
 }
 
@@ -90,12 +107,12 @@ inline void game_says(uint8_t *base, int difficulty, int type, bool game) {
     uint8_t ret_d[6] = {0xb8, 0, 0, 0, 0, 0xc3}, ret_t[6] = {0xb8, 0, 0, 0, 0, 0xc3};
     memcpy(ret_d + 1, &difficulty, 4);
     memcpy(ret_t + 1, &type, 4);
-    memcpy(base + RVA_DIFFICULTY, ret_d, 6);
-    memcpy(base + RVA_GAME_TYPE, ret_t, 6);
+    memcpy(base + FAKE_DIFFICULTY, ret_d, 6);
+    memcpy(base + FAKE_GAME_TYPE, ret_t, 6);
     FlushInstructionCache(GetCurrentProcess(), base, STATE_IMAGE);
     uint8_t *g = game ? g_game : nullptr;
-    memcpy(base + RVA_GAME, &g, 8);
-    game_state::init(base, true);
+    memcpy(base + FAKE_GAME_PTR, &g, 8);
+    game_state::init(make_state_code(base));
 }
 
 /// whether a 5-byte call now reaches fn through a 14-byte jump, as a part's install() leaves each call it redirects

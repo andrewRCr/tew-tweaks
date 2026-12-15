@@ -137,10 +137,11 @@ static void h_lbforce(uint8_t *ctl, float now) {
 
 bool full_screen() { return g_full_screen; }
 
-bool install(uint8_t *base, const Settings &) {
-    g_letterbox = (const volatile int *)(base + RVA_LETTERBOX);
-    o_lbforce = (lbforce_fn)(void *)(base + RVA_LB_FORCE);
-    g_full_screen = modkit::redirect_call(base + RVA_LB_FORCE_CALL, (const void *)h_lbforce);
+bool install(const ScopeCode &code, const Settings &) {
+    if (!code.ok) return false;
+    g_letterbox = code.letterbox;
+    o_lbforce = (lbforce_fn)(void *)code.lb_force;
+    g_full_screen = modkit::redirect_call(code.lb_force_call, (const void *)h_lbforce);
     modkit::log::line(1, g_full_screen ? "full-screen scope on"
                                           : "couldn't redirect the letterbox call; scope as the game has it");
     return g_full_screen;

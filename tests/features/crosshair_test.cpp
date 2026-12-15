@@ -69,13 +69,17 @@ static void crosshair_follows_posture_only_when_the_game_would_show_it() {
 }
 
 static void crosshair_installs_only_on_the_verified_hud_call() {
-    uint8_t *base = new_image(RVA_PLAYER_VTABLE + 0x1000);
-    check(!crosshair::install(base), "a different game build is refused");
-    memcpy(base + RVA_SIGHT_ALLOWED, SIG_SIGHT_ALLOWED, sizeof SIG_SIGHT_ALLOWED);
-    memcpy(base + RVA_ANIM_HAS_TAG, SIG_ANIM_HAS_TAG, sizeof SIG_ANIM_HAS_TAG);
-    put_sig_call(base, RVA_SIGHT_ALLOWED_CALL, SIG_SIGHT_CALL, sizeof SIG_SIGHT_CALL, RVA_SIGHT_ALLOWED);
-    check(crosshair::install(base) &&
-              call_reaches(base + RVA_SIGHT_ALLOWED_CALL, (const void *)crosshair::allowed),
+    CrosshairCode bad = {};
+    check(!crosshair::install(bad), "unresolved CrosshairCode is refused");
+    uint8_t *base = new_image(0x2000);
+    put_call(base, 0x200, 0x100);
+    CrosshairCode code = {};
+    code.ok = true;
+    code.sight_allowed = base + 0x100;
+    code.sight_allowed_call = base + 0x200;
+    code.anim_has_tag = base + 0x300;
+    code.player_vtable = base + 0x400;
+    check(crosshair::install(code) && call_reaches(code.sight_allowed_call, (const void *)crosshair::allowed),
           "only the sighting HUD's visibility call is redirected");
     VirtualFree(base, 0, MEM_RELEASE);
 }

@@ -108,30 +108,12 @@ static void *g_in_hand;
 static void *fake_in_hand(void *, int slot) { return slot == SLOT_IN_HAND ? g_in_hand : nullptr; }
 static void *fake_as_weapon(void *item) { return item == g_weapon ? item : nullptr; }
 
-static uint8_t *buffer_image(uint8_t *game) {
-    uint8_t *base = state_image();
-    memcpy(base + RVA_SET_USERCMD, SIG_SET_USERCMD, sizeof SIG_SET_USERCMD);
-    memcpy(base + RVA_SPREAD, SIG_SPREAD, sizeof SIG_SPREAD);
-    put_sig_call(base, RVA_SPREAD_CALL, SIG_SPREAD_CALL, sizeof SIG_SPREAD_CALL, RVA_SPREAD);
-    memcpy(base + RVA_IN_HAND, SIG_IN_HAND, sizeof SIG_IN_HAND);
-    memcpy(base + RVA_AS_WEAPON, SIG_AS_WEAPON, sizeof SIG_AS_WEAPON);
-    memcpy(base + RVA_GAME_TIME, SIG_GAME_TIME, sizeof SIG_GAME_TIME);
-    int32_t rel = (int32_t)(RVA_TIME_MS - (RVA_GAME_TIME + sizeof SIG_GAME_TIME + 4));
-    memcpy(base + RVA_GAME_TIME + sizeof SIG_GAME_TIME, &rel, 4);
-    memcpy(base + RVA_TIME_MS, SIG_TIME_MS, sizeof SIG_TIME_MS);
-    uint64_t time_fn = (uint64_t)(base + RVA_GAME_TIME);
-    memcpy(base + RVA_GAME_VTABLE + 8 * SLOT_GAME_TIME, &time_fn, 8);
-    game_says(base, 2, 0, true);
-    uint8_t *vt = base + RVA_GAME_VTABLE;  // a game object big enough to hold the time
-    memcpy(game, &vt, 8);
-    memcpy(base + RVA_GAME, &game, 8);
-    return base;
-}
+static const uint8_t SET_USERCMD_PROLOGUE[SET_USERCMD_MOVED] = {0x48, 0x89, 0x5c, 0x24, 0x08};
 
 // one command through the installed setter at game time ms: the player's buttons, and what the game's setter got
-static void buffer_cmd(void *set, uint8_t *game, int64_t ms, uint32_t buttons) {
+static void buffer_cmd(void *set, int64_t ms, uint32_t buttons) {
     int64_t us = ms * 1000;
-    memcpy(game + GAME_TIME_US, &us, 8);
+    memcpy(g_game + FAKE_GAME_TIME_US, &us, 8);
     static uint8_t cmd[USERCMD_SIZE], cmd2[USERCMD_SIZE];
     memset(cmd, 0x11, sizeof cmd);
     memset(cmd2, 0x22, sizeof cmd2);
@@ -143,18 +125,29 @@ static void buffer_cmd(void *set, uint8_t *game, int64_t ms, uint32_t buttons) {
     check(r == 0x1234 && g_set_cmd[0] && g_set_cmd[1], "the game's setter is called, and its result passed back");
 }
 
-static void buffer_code_match_and_install() {
-    uint8_t *game = new_image(GAME_TIME_US + 0x1000);
-    uint8_t *base = buffer_image(game);
-    check(buffer_code_matches(base), "the expected fire and command code matches");
-    base[RVA_SPREAD_CALL - 3] ^= 1;
-    check(!buffer_code_matches(base), "a spread call with other code before it doesn't match");
-    base[RVA_SPREAD_CALL - 3] ^= 1;
+static void buffer_install_and_dispatch() {
+    BufferCode bad = {};
+    check(!buffer::install(bad, Settings()), "install: refuses unresolved BufferCode");
+
+    uint8_t *state = state_image();
+    game_says(state, 2, 0, true);
+    uint8_t *base = new_image(0x2000);
+    memcpy(base + 0x100, SET_USERCMD_PROLOGUE, sizeof SET_USERCMD_PROLOGUE);
+    put_call(base, 0x300, 0x200);
+    BufferCode code = {};
+    code.ok = true;
+    code.set_usercmd = base + 0x100;
+    code.spread = base + 0x200;
+    code.spread_call = base + 0x300;
+    code.in_hand = base + 0x400;
+    code.as_weapon = base + 0x500;
+    code.weapon_decl = 8;
+
     Settings s;
     capture_log();
-    bool ok = buffer::install(base, s);
+    bool ok = buffer::install(code, s);
     modkit::log::close();
-    uint8_t *fn = base + RVA_SET_USERCMD, *stub;
+    uint8_t *fn = code.set_usercmd, *stub;
     int32_t rel;
     memcpy(&rel, fn + 1, 4);
     stub = fn + 5 + rel;
@@ -162,12 +155,12 @@ static void buffer_code_match_and_install() {
     memcpy(&to, stub + 6, 8);
     memcpy(&back, stub + 16 + SET_USERCMD_MOVED + 6, 8);
     check(ok && fn[0] == 0xe9 && stub[0] == 0xff && stub[1] == 0x25 && to == (uint64_t)buffer::h_set &&
-              (uint8_t *)(void *)buffer::o_set == stub + 16 && !memcmp(stub + 16, SIG_SET_USERCMD, SET_USERCMD_MOVED) &&
-              back == (uint64_t)(fn + SET_USERCMD_MOVED),
+              (uint8_t *)(void *)buffer::o_set == stub + 16 &&
+              !memcmp(stub + 16, SET_USERCMD_PROLOGUE, SET_USERCMD_MOVED) && back == (uint64_t)(fn + SET_USERCMD_MOVED),
           "install: the command setter reaches h_set, and the original runs on");
-    check(call_reaches(base + RVA_SPREAD_CALL, (const void *)buffer::h_spread) &&
-              buffer::o_spread == (void *)(base + RVA_SPREAD) && buffer::o_in_hand == (void *)(base + RVA_IN_HAND) &&
-              buffer::o_as_weapon == (void *)(base + RVA_AS_WEAPON) && buffer::g_window_us == 150000,
+    check(call_reaches(code.spread_call, (const void *)buffer::h_spread) &&
+              buffer::o_spread == (void *)code.spread && buffer::o_in_hand == (void *)code.in_hand &&
+              buffer::o_as_weapon == (void *)code.as_weapon && buffer::g_window_us == 150000,
           "install: the spread call reaches h_spread, and the game's functions are kept");
     check(strstr(g_log_text, " trigger buffer: fire held up to 150 ms after an early release while aiming\n"),
           "install: logs the buffer's time");
@@ -178,7 +171,7 @@ static void buffer_code_match_and_install() {
     buffer::o_in_hand = fake_in_hand;
     buffer::o_as_weapon = fake_as_weapon;
     const uint8_t *decl = g_weapon_decl;
-    memcpy(g_weapon + WEAPON_DECL, &decl, 8);
+    memcpy(g_weapon + 8, &decl, 8);
     const char *weapon_name = "weapon/test/handgun";
     memcpy(g_weapon_decl + 8, &weapon_name, 8);
     int kind = 1;
@@ -186,20 +179,19 @@ static void buffer_code_match_and_install() {
     g_in_hand = g_weapon;
     buffer::g_hold = {};
     buffer::g_shots = 0;
-    game_state::init(base, true);
     camera::g_gun_aim = true;
     const uint32_t FA = BUTTON_FIRE | BUTTON_AIM, A = BUTTON_AIM;
     capture_log();
-    buffer_cmd(fn, game, 10000, FA);
+    buffer_cmd(fn, 10000, FA);
     bool own = g_set_buttons[0] == FA && g_set_buttons[1] == FA;
-    buffer_cmd(fn, game, 10100, A);
+    buffer_cmd(fn, 10100, A);
     bool both = g_set_buttons[0] == FA && g_set_buttons[1] == FA && g_set_copy[0][4] == 0x11 &&
                 g_set_copy[1][4] == 0x22 && g_set_cmd[0] != g_set_cmd[1];
-    buffer_cmd(fn, game, 10117, A);
+    buffer_cmd(fn, 10117, A);
     bool still = g_set_buttons[0] == FA;
     check(close_to(((float (*)(void *))(void *)buffer::h_spread)(nullptr), 0.875f) && buffer::g_shots == 1,
           "a shot: h_spread counts it and returns the game's spread");
-    buffer_cmd(fn, game, 10133, A);
+    buffer_cmd(fn, 10133, A);
     bool after = g_set_buttons[0] == A && g_set_buttons[1] == A;
     modkit::log::close();
     check(own && both && still && after,
@@ -210,8 +202,8 @@ static void buffer_code_match_and_install() {
           "logs the weapon at the hold's start, and the buffered shot with its commands");
 
     typedef uint64_t (*set_fn)(void *, const uint8_t *, const uint8_t *);
-    buffer_cmd(fn, game, 11000, FA);
-    buffer_cmd(fn, game, 11100, A);
+    buffer_cmd(fn, 11000, FA);
+    buffer_cmd(fn, 11100, A);
     uint8_t *again = g_buffer_player + TRACKER2_CMD;
     memcpy(again, &FA, 4);
     ((set_fn)(void *)fn)(g_buffer_player, again, again);
@@ -230,24 +222,23 @@ static void buffer_code_match_and_install() {
     int64_t t = 20000;
     for (const auto &c : nots) {
         memcpy(g_weapon_decl + DECL_WEAPON_KIND, &c.kind, 4);
-        game_says(base, 2, c.type, true);
-        memcpy(base + RVA_GAME, &game, 8);
+        game_says(state, 2, c.type, true);
         g_in_hand = c.in_hand;
         camera::g_gun_aim = c.gun_aim;
-        buffer_cmd(fn, game, t, FA);
-        buffer_cmd(fn, game, t + 100, A);
+        buffer_cmd(fn, t, FA);
+        buffer_cmd(fn, t + 100, A);
         char what[96];
         snprintf(what, sizeof what, "%s: fire let go as the player let it go", c.what);
         check(g_set_buttons[0] == A, what);
         t += 1000;
     }
-    VirtualFree(game, 0, MEM_RELEASE);
     VirtualFree(base, 0, MEM_RELEASE);
+    VirtualFree(state, 0, MEM_RELEASE);
 }
 
 static const modkit::test::Case CASES[] = {
     CASE(buffer_rule_over_presses),
-    CASE(buffer_code_match_and_install),
+    CASE(buffer_install_and_dispatch),
 };
 
 int main(int argc, char **argv) { return modkit::test::run(CASES, argc, argv); }
